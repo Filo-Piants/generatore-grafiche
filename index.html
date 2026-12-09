@@ -812,19 +812,25 @@ $("#pickLocal").onclick = async () => {
 /* Se i font di sistema sono disponibili, la cartella resta possibile ma è raccolta sotto «Cartella font». */
 if (!window.queryLocalFonts) { $("#pickLocal").hidden = true; $("#folderBox").open = true; }
 
-/* Al primo clic nella pagina riattiva da solo la cartella (o i font di sistema) usati l'ultima volta:
-   con «Consenti a ogni visita» nel messaggio del browser, dopo la prima volta non serve più nemmeno questo. */
+/* Alla prima interazione con la pagina (clic o tasto: il browser chiede il permesso solo dopo un gesto) riattiva la cartella
+   usata l'ultima volta oppure carica i font di sistema. I font di sistema si chiedono da soli alla prima visita e poi ogni volta
+   che erano già stati caricati; con «Consenti a ogni visita» nel messaggio del browser non serve più nemmeno il gesto. */
 const reactivateOnClick = e => {
+  if (e.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "Escape"].includes(e.key)) return;   // da soli non contano come gesto
   if (e.target.closest && e.target.closest("#pickFonts, #regrantFonts, #pickLocal")) return;
+  const stop = () => { document.removeEventListener("pointerdown", reactivateOnClick, true); document.removeEventListener("keydown", reactivateOnClick, true); };
   if (fontHandle && !fontIndex.length) {
-    document.removeEventListener("pointerdown", reactivateOnClick, true);
+    stop();
     useFontHandle(fontHandle, true).catch(() => {});
-  } else if (window.queryLocalFonts && !localFonts.length && !fontHandle && localStorage.getItem("grafiche-local-fonts")) {
-    document.removeEventListener("pointerdown", reactivateOnClick, true);
+  } else if (window.queryLocalFonts && !localFonts.length && !fontHandle
+             && (localStorage.getItem("grafiche-local-fonts") || !localStorage.getItem("grafiche-local-asked"))) {
+    stop();
+    try { localStorage.setItem("grafiche-local-asked", "1"); } catch (e) {}            // la richiesta della prima visita si fa una volta sola
     loadLocalFonts().catch(() => {});
   }
 };
 document.addEventListener("pointerdown", reactivateOnClick, true);
+document.addEventListener("keydown", reactivateOnClick, true);
 
 (async () => {          // ripristina quanto scelto in precedenza
   try { await loadCachedFonts(); } catch (e) {}                 // font già salvati nel browser: pronti subito, senza permessi
@@ -1387,11 +1393,7 @@ function renderCities() {
     return h("tr", {},
       h("td", {}, h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
         h("input", { value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
-        h("button", { title: "Rimuovi città", onclick: async () => {
-          state.cities = state.cities.filter(x => x !== c); save();
-          for (const t of state.templates) { try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {} }
-          renderCities();
-        } }, "✕")),
+        h("button", { title: "Rimuovi città (Alt+W)", onclick: () => removeCity(c) }, "✕")),
         h("input", { class: "cityExtra", value: c.ora || "", placeholder: "Ore",
           title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
           oninput: e => { c.ora = e.target.value; save(); }, onchange: () => applyCityField(c, "ora") }),
@@ -1447,6 +1449,22 @@ $("#addTpl").onclick = async () => {
   input.addEventListener("cancel", grabFallback);
   input.click();
 };
+async function removeCity(c) {
+  state.cities = state.cities.filter(x => x !== c); save();
+  for (const t of state.templates) { try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {} }
+  renderCities();
+}
+
+/* Alt+W: elimina la città in cui si sta scrivendo e porta il cursore sulla città vicina. */
+async function removeCityOfRow(row) {
+  const i = [...$("#cities").querySelectorAll("tr")].indexOf(row) - 1;      // la prima riga è l'intestazione
+  if (!state.cities[i]) return;
+  await removeCity(state.cities[i]);
+  const next = $("#cities").querySelectorAll("tr")[Math.min(i, state.cities.length - 1) + 1];
+  const inp = next && next.querySelector("input");
+  if (inp) inp.focus();
+}
+
 function addCityAndFocus() {
   state.cities.push(newCity("c" + uid(), "")); fillDefaults(); save(); renderCities();
   const rows = $("#cities").querySelectorAll("tr"), inp = rows[rows.length - 1].querySelector("input");
@@ -1456,9 +1474,14 @@ $("#addCity").onclick = addCityAndFocus;
 
 /* Scorciatoie: Ctrl+N nuova città, Ctrl+Maiusc+N «+ Modello», Ctrl+D «Genera tutto». Ctrl+N e Ctrl+Maiusc+N sono riservate
    dal browser (nuova finestra / navigazione in incognito) e in una scheda normale potrebbero non arrivare alla pagina:
-   per questo funzionano anche con Alt al posto di Ctrl (Alt+N, Alt+Maiusc+N, Alt+D). */
+   per questo funzionano anche con Alt al posto di Ctrl (Alt+N, Alt+Maiusc+N, Alt+D). Alt+W elimina la città in cui si scrive. */
 document.addEventListener("keydown", e => {
   if (e.repeat || document.querySelector("dialog[open]")) return;
+  if (e.code === "KeyW" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const row = document.activeElement && document.activeElement.closest && document.activeElement.closest("#cities tr");
+    if (row && row !== $("#cities").querySelector("tr")) { e.preventDefault(); removeCityOfRow(row); }
+    return;
+  }
   const mod = (e.ctrlKey || e.metaKey) !== e.altKey && (e.ctrlKey || e.metaKey || e.altKey);   // Ctrl (o Cmd) oppure Alt, non insieme
   if (!mod) return;
   let act = null;
@@ -2345,7 +2368,7 @@ $("#run").onclick = async () => {
               const data = await exportDoc(fmt === "jpg" ? "jpg:0.95" : fmt);
               const folder = clean(c.name);
               const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
-              const fname = `${base}-${slug(c.name)}.${fmt}`;
+              const fname = `${base}-${slug(c.name)}.${fmt}`.toLowerCase();
               saveFile(ctx, folder, fname, data);
               done++; $("#prog").value = done + failed;
               log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
