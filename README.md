@@ -5,7 +5,7 @@ Usa Photopea (incorporato nella pagina) per sostituire i testi ed esportare in P
 
 ## Usarlo online
 
-Apri: **https://NOME-UTENTE.github.io/NOME-REPOSITORY/**
+Apri: **https://filo-piants.github.io/nome-grafiche/**
 
 Non serve installare né scaricare nulla. Funziona in **Chrome**, **Edge** e **Firefox**
 (con Chrome o Edge si possono anche leggere i font installati sul computer e sostituire sul disco i PSD modificati).
