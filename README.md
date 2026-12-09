@@ -5,18 +5,18 @@ Usa Photopea (incorporato nella pagina) per sostituire i testi ed esportare in P
 
 ## Usarlo online
 
-Apri: **https://Filo-Piants.github.io/generatore-grafiche/**
+Apri: **https://NOME-UTENTE.github.io/NOME-REPOSITORY/**
 
-Non serve installare né scaricare nulla. Funziona al meglio con **Chrome** o **Edge**
-(servono per salvare direttamente nelle cartelle del disco e per leggere i font installati).
+Non serve installare né scaricare nulla. Funziona in **Chrome**, **Edge** e **Firefox**
+(con Chrome o Edge si possono anche leggere i font installati sul computer e sostituire sul disco i PSD modificati).
 Serve una connessione a internet, perché Photopea viene caricato da photopea.com.
 
 ## Come si usa
 
 1. **Font**: scegli i font di sistema o una cartella di font.
 2. **Modelli**: aggiungi uno o più file PSD e scegli per ciascuno il livello di testo da modificare.
-3. **Città**: scrivi le città e i testi (oppure incolla da un foglio di calcolo).
-4. **Esporta**: scegli come salvare e premi «Genera tutto».
+3. **Città**: scrivi città, ore e piazza (oppure incolla da un foglio di calcolo). Il pulsante con l'occhio nella scatola Città passa dalla griglia delle città alle colonne con i testi di ogni modello.
+4. **Esporta**: scegli «Uno ZIP per città» oppure «Solo i file» e premi «Genera tutto»: i file vengono scaricati dal browser.
 
 Scorciatoie: `Ctrl+N` nuova città, `Ctrl+Maiusc+N` nuovo modello, `Ctrl+D` genera
 (in alternativa con `Alt` al posto di `Ctrl`).

@@ -75,9 +75,9 @@
         display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; }
   .pv canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
   .pv .dim { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.55); color: #fff; padding: 1px 0; }
-  .exportRow { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px ; align-items: center; gap: 12px; margin: 6px 0; width: 100%;}
-  .runBtn { font-size: 20px; padding: 16px 20px; border-radius: 10px; flex-shrink: 0; white-space: nowrap;  }
-  .exportRow select { width: 100% ; min-width: 0; font-size: 15px; padding: 15px 12px; }
+  .exportRow { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 6px 0; }
+  .runBtn { font-size: 20px; padding: 16px 52px; border-radius: 10px; }
+  .exportRow select { width: auto; font-size: 15px; padding: 15px 12px; }
   .row.nowrap { flex-wrap: nowrap; }
   select { text-overflow: ellipsis; }
   /* riquadro stretto (telefono o pannello diviso): anteprima più piccola, menù accorciati e barra dei comandi che va a capo */
@@ -129,10 +129,16 @@
   #cities td:first-child { padding-top: 8px; }
   #cities th { vertical-align: top; }
   #cities { margin: 0 auto; }
-  /* vista ridotta: una sola colonna (le città) con i nomi dei modelli e i loro AA in alto */
-  #cities.compact { width: 100%; margin: 0; }
-  #cities.compact th:first-child, #cities.compact td:first-child { width: auto; }
-  #cities.compact tr:nth-child(n+3) td:first-child::after { width: 100%; }
+  /* vista ridotta: in alto i nomi dei modelli con i loro AA, sotto le città in una griglia che segue la larghezza disponibile */
+  #cities.compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; width: 100%; margin: 0; }
+  #cities.compact tr, #cities.compact th, #cities.compact td { display: block; }
+  #cities.compact tr:first-child { grid-column: 1 / -1; }
+  #cities.compact tr + tr { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  #cities.compact th:first-child, #cities.compact td:first-child { width: auto; padding: 0; }
+  #cities.compact tr:nth-child(n+3) td:first-child::after { display: none; }
+  #cities.compact .cityBox { width: auto; }
+  #cities.compact tr { min-width: 0; }
+  #cities.compact .cityCell input { flex: 1 1 0; width: 0; min-width: 0; }
   .tplChips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
   .tplChip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
              color: var(--text); font-size: 13px; font-weight: 600; }
@@ -239,7 +245,6 @@
       <div class="exportRow">
         <button class="primary runBtn" id="run" title="Genera tutto (Ctrl+D)">Genera tutto</button>
         <select id="mode" title="Come salvare i file">
-          <option value="dir">Cartelle sul disco</option>
           <option value="zipeach">Uno ZIP per città</option>
           <option value="files">Solo i file</option>
         </select>
@@ -1453,11 +1458,7 @@ $("#doImport").onclick = () => {
   $("#imp").value = ""; save(); renderCities();
 };
 
-if (!window.showDirectoryPicker) {
-  const o = $("#mode option[value=dir]"); o.disabled = true; o.textContent = "Cartelle sul disco (solo Chrome / Edge)";
-  $("#mode").value = "zipeach";
-}
-const setMode = v => { const o = $(`#mode option[value=${v}]`); if (o && !o.disabled) $("#mode").value = v; };
+const setMode = v => { $("#mode").value = v; };
 const getMode = () => $("#mode").value;
 /* Con una sola città o un solo modello si esporta direttamente solo i file (senza cartelle né ZIP).
    Succede quando la situazione cambia; se poi scegli tu un'altra modalità, resta la tua scelta. */
@@ -2218,14 +2219,9 @@ function download(blob, name) {
 /* ------------------------------------------------------------ generazione */
 window.addEventListener("error", e => log("Errore nella pagina: " + e.message, "err"));
 
-async function saveFile(ctx, folder, name, data) {
-  if (ctx.mode === "dir" || (ctx.mode === "files" && ctx.dir)) {
-    const dir = ctx.mode === "dir" ? await ctx.dir.getDirectoryHandle(folder, { create: true }) : ctx.dir;   // «solo file»: nessuna sottocartella
-    const fh = await dir.getFileHandle(name, { create: true });
-    const w = await fh.createWritable(); await w.write(data); await w.close();
-  } else {
-    ctx.results.push({ folder, name, path: folder + "/" + name, data });
-  }
+/* Le grafiche si raccolgono in memoria: alla fine si scaricano come file singoli o come ZIP per città. */
+function saveFile(ctx, folder, name, data) {
+  ctx.results.push({ folder, name, path: folder + "/" + name, data });
 }
 const MIME = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf" };
 
@@ -2250,7 +2246,7 @@ $("#run").onclick = async () => {
     return;
   }
   const mode = $("#mode").value;
-  const ctx = { mode, results: [], dir: null };
+  const ctx = { results: [] };
   if (fontHandle && !fontIndex.length &&
       !confirm("La cartella dei font non è attiva (premi «Riattiva accesso» nel riquadro Font). Generare senza caricare i font?")) return;
 
@@ -2262,10 +2258,6 @@ $("#run").onclick = async () => {
   if (noFile.length) { alert("Scegli il PSD per: " + noFile.join(", ")); return; }
   const noSel = [...new Set(jobs.filter(j => !j.t.sel).map(j => j.t.name))];
   if (noSel.length) { alert("Scegli il livello di testo da modificare per: " + noSel.join(", ")); return; }
-
-  try {
-    if (mode === "dir" || (mode === "files" && window.showDirectoryPicker)) ctx.dir = await window.showDirectoryPicker({ mode: "readwrite" });   // va chiamato subito dopo il clic
-  } catch (e) { return; }
 
   running = true; $("#run").disabled = true;
   logEl.replaceChildren();
@@ -2317,7 +2309,7 @@ $("#run").onclick = async () => {
               const folder = clean(c.name);
               const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
               const fname = `${base}-${slug(c.name)}.${fmt}`;
-              await saveFile(ctx, folder, fname, data);
+              saveFile(ctx, folder, fname, data);
               done++; $("#prog").value = done + failed;
               log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
             } catch (e) {
@@ -2335,7 +2327,7 @@ $("#run").onclick = async () => {
       }
     });
 
-    if (mode === "files" && !ctx.dir && ctx.results.length) {        // senza accesso alle cartelle: un download per file
+    if (mode === "files" && ctx.results.length) {                    // un download per file
       for (const r of ctx.results) { download(new Blob([r.data], { type: MIME[r.name.split(".").pop()] || "application/octet-stream" }), r.name); await sleep(400); }
       log(`\nScaricati ${ctx.results.length} file (se il browser chiede il permesso per più download, consentilo)`, "ok");
     }
