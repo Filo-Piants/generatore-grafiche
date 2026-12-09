@@ -5,7 +5,7 @@ Usa Photopea (incorporato nella pagina) per sostituire i testi ed esportare in P
 
 ## Usarlo online
 
-Apri: **https://NOME-UTENTE.github.io/NOME-REPOSITORY/**
+Apri: **https://NOME-UTENTE.github.io/generatore-grafiche/**
 
 Non serve installare né scaricare nulla. Funziona al meglio con **Chrome** o **Edge**
 (servono per salvare direttamente nelle cartelle del disco e per leggere i font installati).
