@@ -161,6 +161,7 @@
   progress { width: 100%; height: 10px; }
   pre#log { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px; height: 150px;
             overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
+  body.m-center pre#log { display: none; }              /* la console si vede solo con Photopea visibile */
   .ok { color: var(--ok); } .err { color: var(--err); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
   .chip { display: inline-flex; gap: 4px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 1px 3px 1px 10px; font-size: 12px; }
@@ -234,8 +235,8 @@
       </div>
       <details>
         <summary>Importa da un foglio</summary>
-        <p class="muted">Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.</p>
-        <textarea id="imp" rows="3" placeholder="Città A&#9;Testo 1|seconda riga&#9;Testo 2"></textarea>
+        <p class="muted" id="impHelp"></p>
+        <textarea id="imp" rows="3"></textarea>
         <div style="margin-top:6px"><button id="doImport">Importa</button></div>
       </details>
     </div>
@@ -718,7 +719,11 @@ async function loadCachedFonts() {
   syncFonts();
 }
 
+/* Se una cartella di font è già nella memoria del browser, non serve sceglierla di nuovo. */
+function updatePickFonts() { $("#pickFonts").hidden = !!(fontIndex.length || fontHandle); }
+
 function updateFontStatus(extra) {
+  updatePickFonts();
   const parts = [];
   if (fontIndex.length) parts.push(`${fontIndex.length} font in cartella (${fontIndex.filter(f => loadedFonts.has(f.id)).length} su Photopea)`);
   if (localFonts.length) parts.push(`${localFonts.length} installati`);
@@ -764,6 +769,7 @@ async function useFontHandle(handle, ask) {
 $("#pickFonts").onclick = async () => {
   if (window.showDirectoryPicker) {
     try { fontHandle = await window.showDirectoryPicker({ id: "fonts", mode: "read" }); } catch (e) { return; }
+    updatePickFonts();
     try { await kvSet("fontDir", fontHandle); } catch (e) { $("#fontStatus").textContent = "⚠ non riesco a ricordare la cartella: " + e.message; }
     await useFontHandle(fontHandle, true);
   } else $("#fontInput").click();
@@ -813,7 +819,7 @@ document.addEventListener("pointerdown", reactivateOnClick, true);
 
 (async () => {          // ripristina quanto scelto in precedenza
   try { await loadCachedFonts(); } catch (e) {}                 // font già salvati nel browser: pronti subito, senza permessi
-  try { const hd = await kvGet("fontDir"); if (hd) { fontHandle = hd; await useFontHandle(hd, false); } } catch (e) {}   // se il permesso c'è, aggiorna dalla cartella
+  try { const hd = await kvGet("fontDir"); if (hd) { fontHandle = hd; updatePickFonts(); await useFontHandle(hd, false); } } catch (e) {}   // se il permesso c'è, aggiorna dalla cartella
   try {
     if (window.queryLocalFonts && navigator.permissions) {
       const st = await navigator.permissions.query({ name: "local-fonts" });
@@ -1279,6 +1285,15 @@ function aaBadge(L, t) {
 
 /* Vista ridotta delle città: in alto i nomi dei modelli con i loro AA, sotto solo città, ore, piazza e ✕. */
 let compact = true;
+const IMPORT_HELP = {
+  compact: ["Tre colonne separate da tabulazione, come quando copi da Google Fogli: città, ore, piazza.", "Milano\t18:30\tPiazza Duomo"],
+  full: ["Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.", "Città A\tTesto 1|seconda riga\tTesto 2"],
+};
+function updateImportHelp() {
+  const [help, example] = IMPORT_HELP[compact ? "compact" : "full"];
+  $("#impHelp").textContent = help;
+  $("#imp").placeholder = example;
+}
 $("#compact").onclick = () => {
   compact = !compact;
   $("#compact").title = compact ? "Mostra tutte le colonne" : "Mostra solo i nomi dei modelli e le città";
@@ -1290,6 +1305,7 @@ function renderCities() {
   const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
   const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
   $("#cities").classList.toggle("compact", compact);
+  updateImportHelp();
   $("#cities").style.width = compact ? "" : tableW + "px";
   document.documentElement.style.setProperty("--tw", tableW + "px");
   /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
@@ -1444,9 +1460,18 @@ document.addEventListener("keydown", e => {
   if (act === "city") addCityAndFocus(); else if (act === "tpl") $("#addTpl").click(); else $("#run").click();
 }, true);
 $("#doImport").onclick = () => {
-  const lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
+  let lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
+  if (compact && lines.length && /^(citt[àa]|city|comune)$/i.test(lines[0].split("\t")[0].trim())) lines = lines.slice(1);   // riga di intestazione del foglio
+  if (!lines.length) return;
+  state.cities = state.cities.filter(c => c.name.trim() || c.ora || c.piazza);                  // via le caselle rimaste vuote
   for (const line of lines) {
     const cols = line.split("\t");
+    if (compact) {                                         // città, ore, piazza
+      const c = newCity("c" + uid(), (cols[0] || "").trim());
+      c.ora = (cols[1] || "").trim(); c.piazza = (cols[2] || "").trim();
+      state.cities.push(c);
+      continue;
+    }
     const texts = {};
     state.templates.forEach((t, i) => {
       const txt = (cols[i + 1] || "").split(/\s*\|\s*/).join("\n").trim();
