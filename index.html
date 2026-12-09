@@ -54,14 +54,14 @@
 
   h2 { font-size: 15px; margin: 0 0 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
-  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 10px; margin-bottom: 10px; }
-  .tpl { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr)); gap: 10px; margin-bottom: 10px; }
+  .tpl { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; container-type: inline-size; }
   /* barra del titolo come una finestra: pallini per trascinare, nome del PSD, chiusura */
   .tplBar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 10px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; }
   .tplTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
   .tplBar .tplClose { padding: 0 9px; line-height: 22px; border: 0; background: transparent; border-radius: 6px; }
   .tplBar .tplClose:hover { background: var(--accent); color: var(--accent-text); }
-  .tplBody { padding: 10px; }
+  .tplBody { padding: 10px; min-width: 0; }
   /* i riquadri non occupano tutto lo schermo: larghezza massima che cresce con il numero di modelli */
   .cards { margin: 0 auto; width: min(100%, max(900px, calc(230px + var(--n, 2) * 290px), calc(60px + var(--n, 2) * 520px), calc(var(--tw, 460px) + 80px))); }
   .aa { cursor: default; user-select: none; border: 1px solid var(--line); background: var(--field); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px;
@@ -69,7 +69,7 @@
   .aa.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   th .colFrom { display: flex; gap: 4px; align-items: center; font-weight: 400; padding: 6px 8px; }
   th .colFrom select { flex: 1; min-width: 0; padding: 2px 4px; font-size: 12px; }
-  .tplGrid { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: stretch; }
+  .tplGrid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: stretch; }
   .tplRight { display: grid; gap: 8px; align-content: start; min-width: 0; }
   .pv { position: relative; width: 180px; min-height: 230px; border: 1px solid var(--line); border-radius: 6px; background: var(--field);
         display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; }
@@ -79,6 +79,15 @@
   .runBtn { font-size: 20px; padding: 16px 52px; border-radius: 10px; }
   .exportRow select { width: auto; font-size: 15px; padding: 15px 12px; }
   .row.nowrap { flex-wrap: nowrap; }
+  select { text-overflow: ellipsis; }
+  /* riquadro stretto (telefono o pannello diviso): anteprima più piccola, menù accorciati e barra dei comandi che va a capo */
+  @container (max-width: 440px) {
+    .tplBody { padding: 8px; }
+    .tplGrid { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
+    .pv { width: 96px; min-height: 140px; }
+    .tplRight .row.nowrap { flex-wrap: wrap; }
+    .tplRight select { font-size: 12px; padding: 4px 6px; }
+  }
   .grip { cursor: grab; user-select: none; padding: 0 4px; color: var(--muted); font-size: 18px; line-height: 1; align-self: center; }
   .dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(224,58,64,.08); }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
@@ -120,6 +129,15 @@
   #cities td:first-child { padding-top: 8px; }
   #cities th { vertical-align: top; }
   #cities { margin: 0 auto; }
+  /* vista ridotta: una sola colonna (le città) con i nomi dei modelli e i loro AA in alto */
+  #cities.compact { width: 100%; margin: 0; }
+  #cities.compact th:first-child, #cities.compact td:first-child { width: auto; }
+  #cities.compact tr:nth-child(n+3) td:first-child::after { width: 100%; }
+  .tplChips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
+  .tplChip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+             color: var(--text); font-size: 13px; font-weight: 600; }
+  .cityCard { position: relative; }
+  .cardEye { position: absolute; top: 10px; right: 10px; }
   .cityCell { display: flex; gap: 6px; align-items: center; }
   .cityCell input { flex: 0 0 100px; width: 100px; }
   /* la larghezza del blocco è quella della riga «città + ✕»: le caselle ore e piazza arrivano fino al bordo destro della ✕ */
@@ -199,8 +217,11 @@
       <button id="addTpl" title="Aggiungi modelli (Ctrl+Maiusc+N)">+ Modello</button>
     </div>
 
-    <div class="card">
+    <div class="card cityCard">
       <h2>Città</h2>
+      <button class="eye cardEye" id="compact" title="Mostra tutte le colonne">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
       <div class="tblwrap"><table id="cities"></table></div>
       <div class="row" style="margin-top:6px">
         <button id="addCity" title="Nuova città (Ctrl+N)">+ Città</button>
@@ -1251,11 +1272,20 @@ function aaBadge(L, t) {
     title: layerTitle(L, t) + (on ? ": il livello è in tutto maiuscolo nel PSD" : ": il testo può essere minuscolo") }, "AA");
 }
 
+/* Vista ridotta delle città: in alto i nomi dei modelli con i loro AA, sotto solo città, ore, piazza e ✕. */
+let compact = true;
+$("#compact").onclick = () => {
+  compact = !compact;
+  $("#compact").title = compact ? "Mostra tutte le colonne" : "Mostra solo i nomi dei modelli e le città";
+  renderCities();
+};
+
 function renderCities() {
   document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
   const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
   const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
-  $("#cities").style.width = tableW + "px";
+  $("#cities").classList.toggle("compact", compact);
+  $("#cities").style.width = compact ? "" : tableW + "px";
   document.documentElement.style.setProperty("--tw", tableW + "px");
   /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
   const headCell = t => {
@@ -1279,11 +1309,14 @@ function renderCities() {
     wireReorder(bar, th, t, th);
     return th;
   };
-  const head = h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
+  const chips = () => h("th", {}, h("div", { class: "tplChips" }, state.templates.map(t =>
+    h("span", { class: "tplChip" }, t.name || "(senza nome)",
+      layersOf(t).length === 1 ? aaBadge(t, t) : layersOf(t).map(L => aaBadge(L, t))))));
+  const head = compact ? h("tr", {}, chips()) : h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
   const rows = state.cities.map(c => {
     const refs = {};
     cityRefs[c.id] = refs;
-    const cells = state.templates.map(t => {
+    const cells = (compact ? [] : state.templates).map(t => {
       const layers = layersOf(t);
       const tas = layers.map((L, i) => {
         const sl = t.textFrom ? sourceLayer(t, L) : null;
