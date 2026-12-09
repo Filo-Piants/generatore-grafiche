@@ -75,9 +75,9 @@
         display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; }
   .pv canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
   .pv .dim { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.55); color: #fff; padding: 1px 0; }
-  .exportRow { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 6px 0; }
-  .runBtn { font-size: 20px; padding: 16px 52px; border-radius: 10px; }
-  .exportRow select { width: auto; font-size: 15px; padding: 15px 12px; }
+  .exportRow { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px ; align-items: center; gap: 12px; margin: 6px 0; width: 100%;}
+  .runBtn { font-size: 20px; padding: 16px 20px; border-radius: 10px; flex-shrink: 0; white-space: nowrap;  }
+  .exportRow select { width: 100% ; min-width: 0; font-size: 15px; padding: 15px 12px; }
   .row.nowrap { flex-wrap: nowrap; }
   select { text-overflow: ellipsis; }
   /* riquadro stretto (telefono o pannello diviso): anteprima più piccola, menù accorciati e barra dei comandi che va a capo */
