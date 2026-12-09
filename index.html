@@ -1,0 +1,2331 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generatore grafiche per città</title>
+<style>
+  :root {
+    --bg: #f4f4f6; --card: #ffffff; --text: #1d1d22; --muted: #6b6b76; --line: #dcdce2;
+    --accent: #c4161c; --accent-text: #ffffff; --field: #ffffff; --ok: #1a7f37; --err: #c4161c;
+    --split: 50vw;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171a; --card: #222226; --text: #ececf0; --muted: #9a9aa6; --line: #3a3a42;
+      --accent: #e03a40; --accent-text: #ffffff; --field: #2b2b30; --ok: #4cc26b; --err: #ff6b70;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+
+  /* Viste: m-center (generatore a tutta larghezza, Photopea nascosto), m-split (metà e metà); m-pp (solo Photopea) serve solo durante la modifica */
+  .ppHost { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; background: #222; }
+  #veil { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; background: var(--bg); }
+  body.m-center #veil { display: block; }
+  .ppHost iframe { flex: 1; width: 100%; border: 0; }
+  .left { position: fixed; z-index: 5; top: 0; bottom: 0; left: 0; width: 100vw;
+          overflow: hidden; background: var(--bg); }
+  .left .scroll { height: 100%; overflow-y: auto; padding: 16px; scrollbar-width: thin; }
+  .left .scroll::-webkit-scrollbar { width: 8px; }
+  .left .scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+  body.m-split .left .scroll { margin-right: 14px; }
+  body.m-pp .left, body.m-pp #divider { display: none; }
+  body.m-split .left { width: var(--split); border-right: 1px solid var(--line); }
+  body.m-split .ppHost { left: var(--split); }
+  /* bordo grigio con ampia zona di presa; si colora solo quando il mouse è sopra di lui */
+  #divider { display: none; position: fixed; top: 0; bottom: 0; left: var(--split); width: 28px; margin-left: -14px; z-index: 8; cursor: col-resize; touch-action: none; }
+  #divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 13px; width: 2px; background: #8a8a94; opacity: .6; }
+  #divider.hot::after, #divider.dragging::after { left: 12px; width: 4px; opacity: 1; background: var(--accent); }
+  body.m-split #divider { display: block; }
+
+  .floatbar { position: fixed; z-index: 9; top: 10px; right: 14px; }
+  body.editing .floatbar { display: none; }
+  .eye { display: flex; gap: 8px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  .eye svg { display: block; }
+  .editbar { position: fixed; z-index: 9; top: 10px; left: 50%; transform: translateX(-50%); background: var(--card);
+             border: 2px solid var(--accent); border-radius: 12px; padding: 8px 12px; display: flex; gap: 10px;
+             align-items: center; box-shadow: 0 4px 20px rgba(0,0,0,.45); max-width: calc(100vw - 20px); flex-wrap: wrap; }
+  .editbar[hidden], .toast[hidden] { display: none; }
+  .toast { position: fixed; z-index: 10; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--card);
+           border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  @media (max-width: 700px) { .floatbar { top: auto; bottom: 10px; } }
+
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .tpl { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  /* barra del titolo come una finestra: pallini per trascinare, nome del PSD, chiusura */
+  .tplBar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 10px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; }
+  .tplTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+  .tplBar .tplClose { padding: 0 9px; line-height: 22px; border: 0; background: transparent; border-radius: 6px; }
+  .tplBar .tplClose:hover { background: var(--accent); color: var(--accent-text); }
+  .tplBody { padding: 10px; }
+  /* i riquadri non occupano tutto lo schermo: larghezza massima che cresce con il numero di modelli */
+  .cards { margin: 0 auto; width: min(100%, max(900px, calc(230px + var(--n, 2) * 290px), calc(60px + var(--n, 2) * 520px), calc(var(--tw, 460px) + 80px))); }
+  .aa { cursor: default; user-select: none; border: 1px solid var(--line); background: var(--field); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px;
+        font-size: 11px; font-weight: 800; letter-spacing: -.5px; line-height: 1; }
+  .aa.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  th .colFrom { display: flex; gap: 4px; align-items: center; font-weight: 400; padding: 6px 8px; }
+  th .colFrom select { flex: 1; min-width: 0; padding: 2px 4px; font-size: 12px; }
+  .tplGrid { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: stretch; }
+  .tplRight { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .pv { position: relative; width: 180px; min-height: 230px; border: 1px solid var(--line); border-radius: 6px; background: var(--field);
+        display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; }
+  .pv canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+  .pv .dim { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.55); color: #fff; padding: 1px 0; }
+  .exportRow { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 6px 0; }
+  .runBtn { font-size: 20px; padding: 16px 52px; border-radius: 10px; }
+  .exportRow select { width: auto; font-size: 15px; padding: 15px 12px; }
+  .row.nowrap { flex-wrap: nowrap; }
+  .grip { cursor: grab; user-select: none; padding: 0 4px; color: var(--muted); font-size: 18px; line-height: 1; align-self: center; }
+  .dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(224,58,64,.08); }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  input[type=text], input:not([type]), select, textarea {
+    width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; font: inherit;
+  }
+  textarea { resize: vertical; font-family: inherit; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--field); color: var(--text);
+           border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 9px 16px; }
+  button.pencil { padding: 2px 9px; }
+  button.pencil.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .check { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; margin: 0; white-space: nowrap; }
+  .check input { width: auto; }
+  .tblwrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); padding: 0 6px 4px 0; font-weight: 600; }
+  td { vertical-align: top; padding: 0 6px 10px 0; }
+  /* colonne dei modelli di larghezza fissa: la tabella non si allarga più del necessario */
+  #cities { table-layout: fixed; border-collapse: separate; border-spacing: 8px 0; }
+  .layersRow { display: flex; gap: 6px; }
+  .layerCol { flex: 1; min-width: 0; }
+  #cities th:first-child, #cities td:first-child { width: 150px; }
+  #cities th { overflow: hidden; }
+  /* le colonne dei modelli sono scatole: barra del titolo in alto e caselle che scendono man mano che si aggiungono città */
+  #cities th, #cities td { padding: 0; }
+  #cities th.colBox { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--card); }
+  #cities td.cell { padding: 8px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  /* la linea tratteggiata tra una città e l'altra corre per tutta la larghezza della tabella (nome città, colonne e spazi tra l'una e l'altra) */
+  #cities tr:nth-child(n+3) td:first-child { position: relative; }
+  #cities tr:nth-child(n+3) td:first-child::after { content: ""; position: absolute; left: 0; top: 0; width: calc(var(--tw, 100%) - 16px);
+        border-top: 1px dashed var(--line); pointer-events: none; }
+  #cities tr:last-child td.cell { border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+  #cities td:first-child { padding-top: 8px; }
+  #cities th { vertical-align: top; }
+  #cities { margin: 0 auto; }
+  .cityCell { display: flex; gap: 6px; align-items: center; }
+  .cityCell input { flex: 0 0 100px; width: 100px; }
+  /* la larghezza del blocco è quella della riga «città + ✕»: le caselle ore e piazza arrivano fino al bordo destro della ✕ */
+  .cityBox { display: grid; gap: 4px; width: max-content; max-width: 100%; }
+  .cityBox input.cityExtra { width: 0; min-width: 100%; box-sizing: border-box; padding: 3px 6px; font-size: 12px; }
+  .cityBox input.bad { border-color: var(--err); box-shadow: 0 0 0 2px var(--err); }
+  .extraLayer { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
+  .extraHead { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .addLayer { justify-self: start; }
+  .cellRow { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+  .cellRow select { flex: 1; min-width: 0; padding: 3px 4px; font-size: 12px; }
+  .cellRow .lbl { font-size: 12px; color: var(--muted); }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  progress { width: 100%; height: 10px; }
+  pre#log { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px; height: 150px;
+            overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .chip { display: inline-flex; gap: 4px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 1px 3px 1px 10px; font-size: 12px; }
+  .chip button { padding: 0 6px; border: 0; background: transparent; color: inherit; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); padding: 18px; width: min(400px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+</style>
+</head>
+<body class="m-center">
+
+<div class="ppHost" id="ppHost"></div>
+<div id="veil"></div>
+<div id="divider" title="Trascina per ridimensionare"></div>
+
+<div class="floatbar">
+  <button class="eye" id="eye" title="Mostra Photopea">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+  </button>
+</div>
+
+<div class="editbar" id="editbar" hidden>
+  <b id="editMsg"></b>
+  <button class="primary" id="editSave">✎ Salva</button>
+  <button id="editCancel">Annulla</button>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<dialog id="presetDlg">
+  <form method="dialog">
+    <h3 style="margin:0 0 8px">Modifica salvata</h3>
+    <label>Salvare anche come preset? Nome:</label>
+    <input id="presetName">
+    <div class="row" style="margin-top:14px; justify-content:flex-end; flex-direction:row-reverse">
+      <button value="yes" class="primary">Salva preset</button>
+      <button value="no">No, solo questa città</button>
+    </div>
+  </form>
+</dialog>
+
+<aside class="left" id="panel"><div class="scroll"><div class="cards">
+    <div class="card">
+      <h2>Font</h2>
+      <div class="row">
+        <button id="pickLocal">Font di sistema</button>
+        <span class="muted" id="fontStatus"></span>
+      </div>
+      <details id="folderBox">
+        <summary>Cartella font</summary>
+        <div class="row" style="margin-top:6px">
+          <button id="pickFonts">Scegli la cartella…</button>
+          <button id="regrantFonts" hidden>Riattiva accesso</button>
+        </div>
+      </details>
+      <input type="file" id="fontInput" webkitdirectory multiple hidden>
+    </div>
+
+    <div class="card">
+      <h2>Modelli</h2>
+      <div id="templates"></div>
+      <button id="addTpl" title="Aggiungi modelli (Ctrl+Maiusc+N)">+ Modello</button>
+    </div>
+
+    <div class="card">
+      <h2>Città</h2>
+      <div class="tblwrap"><table id="cities"></table></div>
+      <div class="row" style="margin-top:6px">
+        <button id="addCity" title="Nuova città (Ctrl+N)">+ Città</button>
+      </div>
+      <details>
+        <summary>Importa da un foglio</summary>
+        <p class="muted">Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.</p>
+        <textarea id="imp" rows="3" placeholder="Città A&#9;Testo 1|seconda riga&#9;Testo 2"></textarea>
+        <div style="margin-top:6px"><button id="doImport">Importa</button></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Esporta</h2>
+      <div class="exportRow">
+        <button class="primary runBtn" id="run" title="Genera tutto (Ctrl+D)">Genera tutto</button>
+        <select id="mode" title="Come salvare i file">
+          <option value="dir">Cartelle sul disco</option>
+          <option value="zipeach">Uno ZIP per città</option>
+          <option value="files">Solo i file</option>
+        </select>
+      </div>
+      <progress id="prog" value="0" max="1" style="margin-top:10px"></progress>
+      <pre id="log"></pre>
+    </div>
+</div></div></aside>
+
+<script>
+"use strict";
+
+/* ---------------------------------------------------------------- utilità */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 8);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  let value;
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") value = v;
+    else if (k === "checked") el.checked = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) el.append(kid);
+  if (value !== undefined) el.value = value;
+  return el;
+}
+
+function clean(name) { return String(name).replace(/[\\/:*?"<>|]/g, "").trim() || "senza-nome"; }
+function slug(name) {
+  return String(name).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "grafica";
+}
+
+/* ----------------------------------------------------------------- stato */
+const USER_SCRIPT = `var doc = app.activeDocument;
+doc.flatten();
+var w = doc.width, h = doc.height;
+var copy = doc.activeLayer.duplicate();
+doc.resizeCanvas((w * 2) + 12, h, AnchorPosition.MIDDLELEFT);
+copy.translate(w, 0);
+doc.flatten();`;
+
+const newTemplate = (id, name, extra = {}) => Object.assign(
+  { id, name, sel: null, format: "png", a4: false, applyFont: "", applyManual: false, textFrom: "", presets: [], extra: [], script: USER_SCRIPT }, extra);
+const newCity = (id, name, texts = {}) => ({ id, name, texts, same: {}, use: {}, own: {}, ora: "", piazza: "", applied: {} });
+
+function defaultState() {
+  return { templates: [], dormant: [], cities: [newCity("c1", "")] };
+}
+
+const STORE_KEY = "grafiche-per-citta-v1";
+function loadState() {
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.templates && s.cities) return s; } catch (e) {}
+  return null;
+}
+function save() {
+  state.templates.forEach((t, i) => { t.pos = i; });          // ricorda l'ordine delle colonne
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+let state = loadState() || defaultState();
+if (!Array.isArray(state.dormant)) state.dormant = [];
+const allTemplates = [...state.templates, ...state.dormant];
+for (const t of allTemplates) {               // compatibilità con versioni precedenti
+  if (t.sel === undefined) t.sel = t.layer ? { name: t.layer, text: "" } : null;
+  delete t.layer; delete t.fonts;
+  delete t.caps; delete t.capsManual;
+  if (!Array.isArray(t.extra)) t.extra = [];
+  if (t.textFrom === undefined) t.textFrom = "";
+  if (t.a4 === undefined) t.a4 = !!(t.script && t.script.trim());
+  t.script = USER_SCRIPT;
+  if (!Array.isArray(t.presets)) t.presets = [];
+  if (t.applyFont === undefined) t.applyFont = "";
+  if (t.applyManual === undefined) t.applyManual = false;
+  if (t.a4) t.format = "pdf";
+}
+for (const c of state.cities) {
+  c.texts = c.texts || {}; c.same = c.same || {}; c.use = c.use || {}; c.own = c.own || {};
+  c.ora = c.ora || ""; c.piazza = c.piazza || ""; c.applied = c.applied || {};
+}
+{
+  for (const c of state.cities) {          // il «testo di» ora vale per l'intera colonna
+    for (const k of Object.keys(c.same)) {
+      const t = allTemplates.find(o => o.id === k);
+      if (t && !t.textFrom && typeof c.same[k] === "string" && c.same[k] !== k) t.textFrom = c.same[k];
+    }
+    c.same = {};
+  }
+  const OLD = [["Bologna", "Ore 9:30\nPiazza dei Martiri"], ["Brindisi", "Piazza Crispi\nStazione ferroviaria\nore 9:00"]];   // vecchi esempi
+  state.cities = state.cities.filter(c => !OLD.some(([n, tx]) => c.name === n && Object.values(c.texts).filter(v => v).every(v => v === tx)));
+  if (!state.cities.length) state.cities.push(newCity("c" + uid(), ""));
+}
+
+/* I file PSD non si possono salvare: all'avvio nessun modello ha il suo PSD, quindi nessuna scatola vuota.
+   I modelli salvati restano «dormienti» (con preset, testi, font…) e si ripresentano quando si sceglie di nuovo
+   il PSD con lo stesso nome. */
+state.dormant = allTemplates;
+state.templates = [];
+
+/* Livelli di testo modificabili di un modello: il livello principale (il modello stesso) più quelli aggiunti. */
+const layersOf = t => [t, ...t.extra];
+
+const files = {};        // id modello -> File (i file non si possono salvare)
+const fileHandles = {};  // id modello -> maniglia del file sul disco (Chrome/Edge), per sovrascrivere il PSD dopo la modifica
+const layerLists = {};   // id modello -> { items: [...] } oppure { error }
+const previews = {};     // id modello -> { canvas, w, h } oppure { error }
+
+/* ---------------------------------------------------- lettura livelli PSD */
+const NEED_MORE = new Error("servono più dati");
+const TXT_PAT = new TextEncoder().encode("Txt TEXT");
+const normText = s => String(s).replace(/\u0000/g, "").replace(/\r\n|\n/g, "\r").replace(/\s+$/, "");
+
+function indexOfBytes(u8, pat) {
+  outer: for (let i = 0; i <= u8.length - pat.length; i++) {
+    for (let j = 0; j < pat.length; j++) if (u8[i + j] !== pat[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/* I dati del motore di testo di Photoshop come stringa (un byte = un carattere). */
+function engineString(blk) {
+  let str = "";
+  for (let i = 0; i < blk.length; i += 8192) str += String.fromCharCode.apply(null, blk.subarray(i, i + 8192));
+  return str;
+}
+
+/* Il testo è in «tutto maiuscolo»? (FontCaps = 2 nella maggior parte dei caratteri) */
+function engineCaps(blk) {
+  const str = engineString(blk);
+  const j = str.indexOf("/StyleRun");
+  if (j < 0) return false;
+  const k = str.indexOf("/RunLengthArray", j);
+  if (k < 0) return false;
+  const caps = [...str.slice(j, k).matchAll(/\/FontCaps (\d)/g)].map(m => +m[1]);
+  const lm = /\/RunLengthArray \[([^\]]*)\]/.exec(str.slice(k));
+  const lens = lm ? lm[1].trim().split(/\s+/).map(Number) : [];
+  if (!caps.length) return false;
+  let on = 0, tot = 0;
+  caps.forEach((c, i) => { const w = lens.length === caps.length ? (lens[i] || 1) : 1; tot += w; if (c === 2) on += w; });
+  return on * 2 > tot;
+}
+
+/* Nomi PostScript dei font elencati nei dati del testo (FontSet). */
+function fontNamesFromEngine(blk, utf16) {
+  const str = engineString(blk);
+  const j = str.indexOf("/FontSet");
+  if (j < 0) return [];
+  const end = str.indexOf("]", j);
+  const seg = str.slice(j, end < 0 ? undefined : end);
+  const re = /\/Name \(\xfe\xff((?:[^\\)]|\\[\s\S])*)\)/g;
+  const out = [];
+  let m;
+  while ((m = re.exec(seg))) {
+    const raw = m[1].replace(/\\([\s\S])/g, "$1");
+    const name = utf16.decode(Uint8Array.from(raw, c => c.charCodeAt(0)));
+    if (name && name !== "AdobeInvisFont" && name !== "MyriadPro-Regular" && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/* Legge i record dei livelli (dal basso verso l'alto) e restituisce i livelli di testo, dall'alto verso il basso. */
+function parseLayerRecords(dv, big, count) {
+  const u8 = new Uint8Array(dv.buffer);
+  const L = big ? 8 : 4;
+  const utf16 = new TextDecoder("utf-16be"), latin = new TextDecoder("latin1");
+  const BIG_KEYS = new Set(["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"]);
+  const frames = [[]];
+  let p = 0;
+  for (let i = 0; i < count; i++) {
+    const nch = dv.getUint16(p + 16);
+    p += 18 + nch * (2 + L) + 12;
+    const elen = dv.getUint32(p); p += 4;
+    const eend = p + elen;
+    if (eend > dv.byteLength) throw NEED_MORE;
+    let q = p;
+    q += 4 + dv.getUint32(q);                 // maschera
+    q += 4 + dv.getUint32(q);                 // blending ranges
+    const nl = dv.getUint8(q);
+    const pascal = latin.decode(u8.subarray(q + 1, q + 1 + nl));
+    q += Math.ceil((1 + nl) / 4) * 4;
+    let uname = null, text = null, lsct = null, fonts = [], caps = false;
+    while (q + 12 <= eend) {
+      const sig = String.fromCharCode(u8[q], u8[q + 1], u8[q + 2], u8[q + 3]);
+      if (sig !== "8BIM" && sig !== "8B64") break;
+      const key = String.fromCharCode(u8[q + 4], u8[q + 5], u8[q + 6], u8[q + 7]);
+      let len, hdr;
+      if (big && BIG_KEYS.has(key)) { len = Number(dv.getBigUint64(q + 8)); hdr = 16; }
+      else { len = dv.getUint32(q + 8); hdr = 12; }
+      const ds = q + hdr;
+      if (ds + len > eend) break;
+      if (key === "luni") { const n = dv.getUint32(ds); uname = utf16.decode(u8.subarray(ds + 4, ds + 4 + n * 2)); }
+      else if (key === "lsct") lsct = dv.getUint32(ds);
+      else if (key === "TySh") {
+        const blk = u8.subarray(ds, ds + len), k = indexOfBytes(blk, TXT_PAT);
+        if (k >= 0) {
+          const n = new DataView(blk.buffer, blk.byteOffset, blk.byteLength).getUint32(k + 8);
+          text = utf16.decode(blk.subarray(k + 12, k + 12 + n * 2));
+          fonts = fontNamesFromEngine(blk, utf16);
+          caps = engineCaps(blk);
+        }
+      }
+      q = ds + len;
+    }
+    p = eend;
+    const name = (uname !== null ? uname : pascal).replace(/\u0000+$/, "");
+    if (lsct === 3) frames.push([]);                                   // fine gruppo (si incontra per primo)
+    else if (lsct === 1 || lsct === 2) {                               // intestazione del gruppo
+      const kids = frames.length > 1 ? frames.pop() : [];
+      kids.forEach(k => k.groups.unshift(name));
+      frames[frames.length - 1].push(...kids);
+    } else if (text !== null) frames[frames.length - 1].push({ name, text: normText(text), groups: [], fonts, caps });
+  }
+  while (frames.length > 1) { const k = frames.pop(); frames[frames.length - 1].push(...k); }
+  return frames[0].reverse();
+}
+
+/* Apre un PSD/PSB: lettura a intervalli, intestazione e dimensione dei campi di lunghezza (4 byte, 8 nel PSB). */
+async function openPsd(file) {
+  const view = async (pos, len) => new DataView(await file.slice(pos, pos + len).arrayBuffer());
+  const head = await view(0, 26);
+  if (head.byteLength < 26 || head.getUint32(0) !== 0x38425053) throw new Error("non è un file PSD valido");
+  const big = head.getUint16(4) === 2;
+  return { view, head, big, L: big ? 8 : 4 };
+}
+
+async function listPsdTextLayers(file) {
+  const { view, big, L } = await openPsd(file);
+  const readLen = async pos => { const d = await view(pos, L); return big ? Number(d.getBigUint64(0)) : d.getUint32(0); };
+  let pos = 26;
+  pos += 4 + (await view(pos, 4)).getUint32(0);     // dati modalità colore
+  pos += 4 + (await view(pos, 4)).getUint32(0);     // risorse immagine
+  if ((await readLen(pos)) === 0) return [];
+  pos += L;
+  const info = await readLen(pos); pos += L;
+  if (info === 0) throw new Error("documento a 16/32 bit: elenco livelli non disponibile");
+  const count = Math.abs((await view(pos, 2)).getInt16(0)); pos += 2;
+  for (let size = 8 << 20; ; size *= 4) {
+    const buf = await file.slice(pos, pos + Math.min(size, info)).arrayBuffer();
+    try { return parseLayerRecords(new DataView(buf), big, count); }
+    catch (e) { if ((e === NEED_MORE || e instanceof RangeError) && size < info) continue; throw e; }
+  }
+}
+
+/* Anteprima: legge l'immagine composita salvata dentro il PSD (RGB a 8 bit, raw o RLE). */
+async function psdComposite(file) {
+  const { view, head, big, L } = await openPsd(file);
+  const ch = head.getUint16(12), H = head.getUint32(14), W = head.getUint32(18);
+  const depth = head.getUint16(22), mode = head.getUint16(24);
+  if (depth !== 8 || (mode !== 3 && mode !== 1)) throw new Error("tipo di documento non supportato");
+  let pos = 26;
+  pos += 4 + (await view(pos, 4)).getUint32(0);
+  pos += 4 + (await view(pos, 4)).getUint32(0);
+  const d = await view(pos, L);
+  pos += L + (big ? Number(d.getBigUint64(0)) : d.getUint32(0));
+  const buf = await file.slice(pos).arrayBuffer();
+  if (buf.byteLength < 2) throw new Error("nessuna immagine composita");
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  const comp = dv.getUint16(0);
+  const planes = Math.min(ch, mode === 3 ? 3 : 1);
+  const chans = [];
+  if (comp === 0) {
+    let o = 2;
+    for (let c = 0; c < planes; c++) { chans.push(u8.subarray(o, o + W * H)); o += W * H; }
+  } else if (comp === 1) {
+    const cl = big ? 4 : 2, counts = new Array(ch * H);
+    let o = 2;
+    for (let i = 0; i < ch * H; i++) { counts[i] = big ? dv.getUint32(o) : dv.getUint16(o); o += cl; }
+    for (let c = 0; c < planes; c++) {
+      const plane = new Uint8Array(W * H);
+      for (let y = 0; y < H; y++) {
+        const end = o + counts[c * H + y];
+        let x = 0, p = o;
+        while (p < end && x < W) {
+          const b = u8[p++];
+          if (b < 128) { const len = Math.min(b + 1, W - x); plane.set(u8.subarray(p, p + len), y * W + x); x += len; p += b + 1; }
+          else if (b > 128) { const len = Math.min(257 - b, W - x); plane.fill(u8[p++], y * W + x, y * W + x + len); x += len; }
+        }
+        o = end;
+      }
+      chans.push(plane);
+    }
+  } else throw new Error("compressione non supportata");
+
+  const full = document.createElement("canvas");
+  full.width = W; full.height = H;
+  const ctx = full.getContext("2d");
+  const img = ctx.createImageData(W, H), px = img.data;
+  const R = chans[0], G = chans[1] || R, B = chans[2] || R;
+  for (let i = 0, j = 0; i < W * H; i++, j += 4) { px[j] = R[i]; px[j + 1] = G[i]; px[j + 2] = B[i]; px[j + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  const sc = Math.min(1, 480 / W);
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.round(W * sc)); small.height = Math.max(1, Math.round(H * sc));
+  small.getContext("2d").drawImage(full, 0, 0, small.width, small.height);
+  return { canvas: small, w: W, h: H };
+}
+
+/* Dimensioni in pixel e risoluzione (dpi) salvate nel PSD. */
+async function psdInfo(file) {
+  const { view, head } = await openPsd(file);
+  const H = head.getUint32(14), W = head.getUint32(18);
+  let pos = 26;
+  pos += 4 + (await view(pos, 4)).getUint32(0);
+  const rlen = (await view(pos, 4)).getUint32(0);
+  pos += 4;
+  const dv = await view(pos, Math.min(rlen, 8 << 20));
+  const u8 = new Uint8Array(dv.buffer);
+  let dpi = null, p = 0;
+  while (p + 12 <= dv.byteLength) {
+    if (String.fromCharCode(u8[p], u8[p + 1], u8[p + 2], u8[p + 3]) !== "8BIM") break;
+    const id = dv.getUint16(p + 4);
+    const nl = u8[p + 6];
+    const q = p + 6 + Math.ceil((1 + nl) / 2) * 2;
+    const size = dv.getUint32(q);
+    if (id === 1005) dpi = dv.getUint32(q + 4) / 65536;      // hRes in formato 16.16
+    p = q + 4 + size + (size % 2);
+  }
+  return { w: W, h: H, dpi };
+}
+
+/* Lato corto e lato lungo del documento in millimetri, calcolati dalla risoluzione del file (null se manca). */
+function paperMm(info) {
+  if (!info || !info.dpi) return null;
+  const a = info.w / info.dpi * 25.4, b = info.h / info.dpi * 25.4;
+  return { s: Math.min(a, b), l: Math.max(a, b) };
+}
+
+/* A5 = 148 × 210 mm (in verticale o in orizzontale). */
+function isA5(info) {
+  const mm = paperMm(info);
+  return !!mm && Math.abs(mm.s - 148) < 4 && Math.abs(mm.l - 210) < 5;
+}
+
+/* A3 (297 × 420 mm) o 50 × 70 cm: formato di stampa grande, si esporta in PDF. */
+function isBigPaper(info) {
+  const mm = paperMm(info);
+  return !!mm && ((Math.abs(mm.s - 297) < 6 && Math.abs(mm.l - 420) < 6) || (Math.abs(mm.s - 500) < 8 && Math.abs(mm.l - 700) < 8));
+}
+
+/* ------------------------------------------------------------------ font */
+let fontIndex = [];            // dalla cartella: [{ id, name, source:"folder", getFile, ps, full, family, style }]
+let localFonts = [];           // installati sul computer (stessa forma, source:"local")
+let fontHandle = null;
+let fontLoadDeclined = false;
+const loadedFonts = new Set(); // id dei font già inviati a Photopea
+const FONT_RE = /\.(ttf|otf|woff2?)$/i;
+const fontRefresh = {};        // id modello -> funzione che ridisegna il menu del font
+const normName = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const allFonts = () => fontIndex.concat(localFonts);
+const fontById = id => (id && allFonts().find(f => f.id === id)) || null;
+
+function openKV() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("grafiche-per-citta", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function kvGet(key) {
+  const db = await openKV();
+  return new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+async function kvSet(key, val) {
+  const db = await openKV();
+  return new Promise((res, rej) => { const q = db.transaction("kv", "readwrite").objectStore("kv").put(val, key); q.onsuccess = () => res(); q.onerror = () => rej(q.error); });
+}
+async function kvDelete(key) {
+  const db = await openKV();
+  return new Promise((res, rej) => { const q = db.transaction("kv", "readwrite").objectStore("kv").delete(key); q.onsuccess = () => res(); q.onerror = () => rej(q.error); });
+}
+const toBuf = v => v instanceof ArrayBuffer ? v : (v && v.buffer ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : v);
+
+/* Nomi interni (PostScript, completo, famiglia) letti dalla tabella «name» di un TTF/OTF. */
+function parseFontNames(buffer) {
+  const dv = new DataView(buffer);
+  let base = 0;
+  if (dv.getUint32(0) === 0x74746366) base = dv.getUint32(12);       // collezione .ttc: primo font
+  const n = dv.getUint16(base + 4);
+  let off = -1;
+  for (let i = 0; i < n; i++) {
+    const r = base + 12 + i * 16;
+    if (dv.getUint32(r) === 0x6e616d65) { off = dv.getUint32(r + 8); break; }
+  }
+  if (off < 0) return null;
+  const cnt = dv.getUint16(off + 2), strOff = off + dv.getUint16(off + 4);
+  const out = {};
+  for (let i = 0; i < cnt; i++) {
+    const r = off + 6 + i * 12;
+    const plat = dv.getUint16(r), id = dv.getUint16(r + 6), len = dv.getUint16(r + 8), o = dv.getUint16(r + 10);
+    if (![1, 2, 4, 6, 16, 17].includes(id)) continue;
+    const bytes = new Uint8Array(buffer, strOff + o, len);
+    const s = (plat === 0 || plat === 3) ? new TextDecoder("utf-16be").decode(bytes) : new TextDecoder("latin1").decode(bytes);
+    if (!out[id] || plat === 3) out[id] = s;
+  }
+  return { ps: out[6], full: out[4], family: out[16] || out[1], style: out[17] || out[2] };
+}
+
+async function scanFontDir(dir) {
+  const out = [];
+  async function walk(d, prefix, depth) {
+    for await (const [name, entry] of d.entries()) {
+      if (out.length >= 20000) return;
+      if (entry.kind === "file") {
+        if (FONT_RE.test(name)) out.push({ id: prefix + name, name: prefix + name, source: "folder", getFile: () => entry.getFile() });
+      } else if (depth < 4) await walk(entry, prefix + name + "/", depth + 1);
+    }
+  }
+  await walk(dir, "", 0);
+  return out.sort((a, b) => a.name.localeCompare(b.name, "it"));
+}
+
+/* I font della cartella vengono copiati una volta nella memoria del browser (IndexedDB): alla riapertura sono già lì,
+   senza dover riconcedere il permesso sulla cartella (i browser non lo mantengono tra una sessione e l'altra). */
+const FONT_META_KEY = "fontMeta";
+let fontCacheNote = "";
+const cachedEntry = m => ({
+  ...m, source: "folder", cached: true,
+  getFile: async () => ({ name: m.name, arrayBuffer: async () => {
+    const b = await kvGet("font:" + m.id);
+    if (!b) throw new Error("font non trovato nel browser");
+    return toBuf(b);
+  } }),
+});
+
+async function ingestFonts(list) {
+  let old = new Map();
+  try { old = new Map(((await kvGet(FONT_META_KEY)) || []).map(m => [m.id, m])); } catch (e) {}
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // evita che il browser li cancelli
+  const out = [];
+  let i = 0, done = 0, failed = false;
+  const worker = async () => {
+    while (i < list.length) {
+      const f = list[i++];
+      try {
+        const file = await f.getFile();
+        const prev = old.get(f.id);
+        let names;
+        if (prev && prev.size === file.size && prev.mtime === file.lastModified) names = prev;      // invariato: già nella memoria
+        else {
+          const buf = await file.arrayBuffer();
+          names = parseFontNames(buf) || {};
+          try { await kvSet("font:" + f.id, buf); } catch (e) { failed = true; }
+        }
+        Object.assign(f, { ps: names.ps, full: names.full, family: names.family, style: names.style });
+        out.push({ id: f.id, name: f.name, ps: names.ps, full: names.full, family: names.family, style: names.style, size: file.size, mtime: file.lastModified });
+      } catch (e) {}
+      updateFontStatus(`salvo i font nel browser ${++done}/${list.length}`);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  const keep = new Set(out.map(m => m.id));
+  for (const m of old.values()) if (!keep.has(m.id)) { try { await kvDelete("font:" + m.id); } catch (e) {} }   // font tolti dalla cartella
+  try { await kvSet(FONT_META_KEY, out); } catch (e) { failed = true; }
+  fontCacheNote = failed ? "⚠ non riesco a salvarli nel browser" : "salvati nel browser";
+  refreshFontUI();
+}
+
+async function loadCachedFonts() {
+  const metas = await kvGet(FONT_META_KEY);
+  if (!Array.isArray(metas) || !metas.length) return;
+  fontIndex = metas.map(cachedEntry);
+  fontCacheNote = "salvati nel browser";
+  refreshFontUI();
+  syncFonts();
+}
+
+function updateFontStatus(extra) {
+  const parts = [];
+  if (fontIndex.length) parts.push(`${fontIndex.length} font in cartella (${fontIndex.filter(f => loadedFonts.has(f.id)).length} su Photopea)`);
+  if (localFonts.length) parts.push(`${localFonts.length} installati`);
+  if (fontIndex.length && fontCacheNote && !extra) parts.push(fontCacheNote);
+  if (extra) parts.push(extra);
+  $("#fontStatus").textContent = parts.join(" · ");
+}
+function refreshFontUI() {
+  for (const t of state.templates) for (const L of layersOf(t)) autoApply(L, t);
+  Object.values(fontRefresh).forEach(fn => fn());
+  updateFontStatus();
+}
+
+function setFontIndex(list) {
+  fontIndex = list;
+  fontLoadDeclined = false;
+  fontCacheNote = "";
+  refreshFontUI();
+  ingestFonts(list);
+  syncFonts();
+}
+
+async function useFontHandle(handle, ask) {
+  const opts = { mode: "read" };
+  let perm = await handle.queryPermission(opts);
+  if (perm !== "granted" && ask) perm = await handle.requestPermission(opts);
+  if (perm !== "granted") {
+    $("#regrantFonts").hidden = false;
+    $("#regrantFonts").textContent = fontIndex.length ? "Aggiorna dalla cartella" : "Riattiva accesso";
+    if (!fontIndex.length) {                                 // senza copia nel browser serve il permesso
+      $("#folderBox").open = true;
+      $("#fontStatus").textContent = `Cartella «${handle.name}»: serve il permesso di lettura.`;
+    }
+    return false;
+  }
+  $("#regrantFonts").hidden = true;
+  $("#folderBox").open = true;
+  $("#fontStatus").textContent = "Scansione dei font…";
+  setFontIndex(await scanFontDir(handle));
+  return true;
+}
+
+$("#pickFonts").onclick = async () => {
+  if (window.showDirectoryPicker) {
+    try { fontHandle = await window.showDirectoryPicker({ id: "fonts", mode: "read" }); } catch (e) { return; }
+    try { await kvSet("fontDir", fontHandle); } catch (e) { $("#fontStatus").textContent = "⚠ non riesco a ricordare la cartella: " + e.message; }
+    await useFontHandle(fontHandle, true);
+  } else $("#fontInput").click();
+};
+$("#regrantFonts").onclick = () => { if (fontHandle) useFontHandle(fontHandle, true); };
+$("#fontInput").onchange = e => {
+  const files = [...e.target.files].filter(f => FONT_RE.test(f.name));
+  setFontIndex(files.map(f => {
+    const p = (f.webkitRelativePath || f.name).split("/").slice(f.webkitRelativePath ? 1 : 0).join("/");
+    return { id: p, name: p, source: "folder", getFile: async () => f };
+  }).sort((a, b) => a.name.localeCompare(b.name, "it")));
+};
+
+/* Font installati sul computer (Chrome / Edge, con il permesso del browser). */
+async function loadLocalFonts() {
+  const list = await window.queryLocalFonts();
+  const seen = new Set();
+  localFonts = list.filter(f => f.postscriptName && !seen.has(f.postscriptName) && seen.add(f.postscriptName))
+    .map(f => ({ id: "local:" + f.postscriptName, name: f.fullName || f.postscriptName, source: "local",
+                 ps: f.postscriptName, full: f.fullName, family: f.family, style: f.style, getFile: () => f.blob() }))
+    .sort((a, b) => a.name.localeCompare(b.name, "it"));
+  try { localStorage.setItem("grafiche-local-fonts", "1"); } catch (e) {}
+  refreshFontUI();
+}
+$("#pickLocal").onclick = async () => {
+  if (!window.queryLocalFonts) { alert("Questo browser non permette di leggere i font installati: usa Chrome o Edge."); return; }
+  try { await loadLocalFonts(); }
+  catch (e) { alert("Non posso leggere i font installati: " + (e.name === "NotAllowedError" ? "permesso negato." : e.message)); }
+};
+
+/* Se i font di sistema sono disponibili, la cartella resta possibile ma è raccolta sotto «Cartella font». */
+if (!window.queryLocalFonts) { $("#pickLocal").hidden = true; $("#folderBox").open = true; }
+
+/* Al primo clic nella pagina riattiva da solo la cartella (o i font di sistema) usati l'ultima volta:
+   con «Consenti a ogni visita» nel messaggio del browser, dopo la prima volta non serve più nemmeno questo. */
+const reactivateOnClick = e => {
+  if (e.target.closest && e.target.closest("#pickFonts, #regrantFonts, #pickLocal")) return;
+  if (fontHandle && !fontIndex.length) {
+    document.removeEventListener("pointerdown", reactivateOnClick, true);
+    useFontHandle(fontHandle, true).catch(() => {});
+  } else if (window.queryLocalFonts && !localFonts.length && !fontHandle && localStorage.getItem("grafiche-local-fonts")) {
+    document.removeEventListener("pointerdown", reactivateOnClick, true);
+    loadLocalFonts().catch(() => {});
+  }
+};
+document.addEventListener("pointerdown", reactivateOnClick, true);
+
+(async () => {          // ripristina quanto scelto in precedenza
+  try { await loadCachedFonts(); } catch (e) {}                 // font già salvati nel browser: pronti subito, senza permessi
+  try { const hd = await kvGet("fontDir"); if (hd) { fontHandle = hd; await useFontHandle(hd, false); } } catch (e) {}   // se il permesso c'è, aggiorna dalla cartella
+  try {
+    if (window.queryLocalFonts && navigator.permissions) {
+      const st = await navigator.permissions.query({ name: "local-fonts" });
+      if (st.state === "granted") await loadLocalFonts();
+    }
+  } catch (e) {}
+})();
+
+/* -------------------------------------------------- scelta automatica */
+/* Stile di un font ridotto a una chiave confrontabile (peso | corsivo | corpo ottico), così «Bd», «Bold» e «Grassetto» coincidono. */
+function styleKey(str) {
+  let s = normName(str);
+  const optical = (s.match(/caption|subhead|display|smtext|text/) || [""])[0];
+  s = s.replace(/caption|subhead|display|smtext|text/g, "");
+  const italic = /italic|it$|ital|oblique/.test(s) || /it$/.test(s.replace(/^(semibold|bold|medium|bd|sb|md)/, ""));
+  const weight = /semibold|demi|^sb/.test(s) ? "semibold" : /medium|^md/.test(s) ? "medium" : /bold|^bd|black|heavy/.test(s) ? "bold" : "regular";
+  return weight + "|" + (italic ? "i" : "r") + "|" + optical;
+}
+/* MinionConcept → Minion 3, con lo stesso stile (Regular, Italic, Bold, Bold Italic…). */
+function minion3Substitute(psName) {
+  const n = normName(psName);
+  if (!n.startsWith("minionconcept")) return null;
+  const want = styleKey(n.slice("minionconcept".length));
+  const cands = allFonts().filter(f => {
+    const fam = normName(f.family || ""), ps = normName(f.ps || f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, ""));
+    return fam === "minion3" || ps.startsWith("minion3");
+  });
+  const styleOf = f => f.style || (f.ps || f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, "")).replace(/^.*?minion\s*3[-\s]*/i, "");
+  return cands.find(f => styleKey(styleOf(f)) === want)
+      || cands.find(f => styleKey(styleOf(f)).split("|").slice(0, 2).join("|") === want.split("|").slice(0, 2).join("|") && !styleKey(styleOf(f)).split("|")[2]) || null;
+}
+function matchFont(psName) {
+  const n = normName(psName), all = allFonts();
+  return all.find(f => f.ps && normName(f.ps) === n)
+      || all.find(f => f.source === "folder" && normName(f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, "")) === n)
+      || minion3Substitute(psName) || null;
+}
+/* Se tra i font disponibili c'è quello usato dal livello, lo seleziona (salvo scelta manuale). */
+function autoApply(L, t = L) {
+  if (L.applyManual) return;
+  let m = null;
+  for (const n of neededFonts(L, t)) { m = matchFont(n); if (m) break; }
+  const id = m ? m.id : "";
+  if (L.applyFont !== id) { L.applyFont = id; save(); }
+}
+
+/* Nomi da provare per assegnare il font al livello. null = font non disponibile. */
+async function fontCandidates(L) {
+  if (!L.applyFont) return [];
+  const f = fontById(L.applyFont);
+  if (!f) return null;
+  if (!f.ps && f.source === "folder") {
+    try { const n = parseFontNames(await (await f.getFile()).arrayBuffer()); if (n) Object.assign(f, n); } catch (e) {}
+  }
+  const cands = [];
+  const add = n => { if (n && !cands.includes(n)) cands.push(n); };
+  add(f.ps); add(f.full); add(f.family && f.style ? f.family + " " + f.style : null); add(f.family);
+  if (f.source === "folder") add(f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, ""));
+  return cands;
+}
+
+/* ------------------------------------------------------- scelta del livello */
+/* Un livello è candidato solo se contiene «ore» e anche un luogo (piazza, parco, stazione o via): con solo «ore» non viene scelto. */
+/* «via» conta solo a inizio riga o dopo un trattino («Via Roma»), non dentro una frase come «per via della pioggia». */
+const PLACE_SRC = String.raw`\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n]|[-\u2013\u2014][ \t]*)via\b`;
+function scoreLayer(it) {
+  const s = it.text.toLowerCase();
+  const hasOre = /\bore(?![a-zà-ü])/.test(s);
+  const hasPlace = new RegExp(PLACE_SRC, "i").test(s);
+  let kinds = 0, total = 0;
+  for (const re of [new RegExp(PLACE_SRC, "gi"), /\bore(?![a-zà-ü])/g, /xx/g]) {
+    const m = s.match(re);
+    if (m) { kinds++; total += m.length; }
+  }
+  return { kinds: hasOre && hasPlace ? kinds : 0, total };
+}
+
+/* Il livello che contiene «ore» e un luogo, con più parole tra «piazza/parco/stazione/via», «ore», «xx» (a parità, quello con più occorrenze). */
+function bestGuess(items) {
+  let best = null, bs = null;
+  for (const it of items) {
+    const sc = scoreLayer(it);
+    if (!sc.kinds) continue;
+    if (!bs || sc.kinds > bs.kinds || (sc.kinds === bs.kinds && sc.total > bs.total)) { best = it; bs = sc; }
+  }
+  return best;
+}
+
+/* Il miglior livello tra quelli non ancora usati dagli altri livelli del modello (per i livelli aggiunti con «+ Livello»). */
+function guessFor(t, items, except) {
+  const taken = layersOf(t).filter(L => L !== except && L.sel).map(L => L.sel);
+  return bestGuess(items.filter(it => !taken.some(s => s.name === it.name && s.text === it.text)));
+}
+function autoPickExtra(t, x) {
+  const list = layerLists[t.id];
+  if (x.sel || !list || !list.items) return;
+  const g = guessFor(t, list.items, x);
+  if (g) x.sel = { name: g.name, text: g.text };
+}
+
+function selectedItem(L, t = L) {
+  const list = layerLists[t.id];
+  if (!list || !list.items || !L.sel) return null;
+  return list.items.find(it => it.name === L.sel.name && it.text === L.sel.text)
+      || list.items.find(it => it.name === L.sel.name) || null;
+}
+function neededFonts(L, t = L) {
+  const it = selectedItem(L, t);
+  return it ? it.fonts : [];
+}
+
+/* ---------------------------------------------------- ora e piazza della città
+   Sotto il nome della città ci sono due caselle. Quando si conferma l'ora, in tutti i testi della città si cancella l'orario che
+   segue «ore» (xx:xx, 9:30, 21.00…) lasciando «ore» com'è scritto nel progetto, e si scrive quello nuovo. Per la piazza si sostituisce
+   tutto il testo «Piazza XXXXX» (o la piazza d'esempio del progetto) con quello scritto nella casella.
+   Si ricorda l'ultimo valore scritto, così cambiandolo dopo si trova e si corregge lo stesso punto. */
+const escRe = str => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const TIME_TOK = "[0-9xX]{1,2}(?:[:.][0-9xX]{2})?";
+const TIME_AFTER_ORE = new RegExp("(\\bore\\b[ \\t]*)(" + TIME_TOK + "(?:[ \\t]*[-\u2013\u2014][ \\t]*" + TIME_TOK + ")?)(?![0-9A-Za-z])", "i");
+const PIAZZA_RE = /(?:\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n]|[-\u2013\u2014][ \t]*)via\b)[^\r\n]*?(?=[ \t]*[-\u2013\u2014,|\/][ \t]*\bore\b|[ \t]+\bore\b|[\r\n]|$)/i;   // si ferma prima di «ore» e del trattino che lo precede
+function replaceOra(text, val, prev) {
+  if (prev) {
+    const re = new RegExp("(\\bore\\b[ \\t]*)" + escRe(prev), "i");
+    if (re.test(text)) return text.replace(re, (m, a) => a + val);
+  }
+  if (TIME_AFTER_ORE.test(text)) return text.replace(TIME_AFTER_ORE, (m, a) => a + val);
+  return text.replace(/\bore\b/i, m => m + " " + val);      // «ore» senza orario: lo scrive dopo
+}
+function replacePiazza(text, val, prev) {
+  if (prev && text.includes(prev)) return text.replace(prev, () => val);
+  return text.replace(PIAZZA_RE, () => val);
+}
+const CITY_FIELDS = { ora: replaceOra, piazza: replacePiazza };
+/* Applica ora e piazza già scritte a un testo appena preso dal PSD. */
+function personalize(c, text) {
+  for (const kind of Object.keys(CITY_FIELDS)) {
+    const val = (c[kind] || "").trim();
+    if (val) text = CITY_FIELDS[kind](text, val, "");
+  }
+  return text;
+}
+const cityRefs = {};   // id città -> { id livello: casella di testo }
+function refreshCityTexts(c) {
+  const refs = cityRefs[c.id];
+  if (!refs) return;
+  for (const t of state.templates) for (const L of layersOf(t)) if (refs[L.id]) refs[L.id].value = textFor(c, L, t);
+}
+function applyCityField(c, kind) {
+  const val = (c[kind] || "").trim();
+  if (!val) return;                                       // casella vuota: i testi restano come sono
+  const prev = (c.applied && c.applied[kind]) || "";
+  for (const id of Object.keys(c.texts)) {
+    const tx = c.texts[id];
+    if (typeof tx === "string" && tx) c.texts[id] = CITY_FIELDS[kind](tx, val, prev);
+  }
+  c.applied = c.applied || {};
+  c.applied[kind] = val;
+  save(); refreshCityTexts(c);
+}
+
+/* Testo scritto nel PSD, da usare come punto di partenza nelle celle. */
+function defaultTextFor(L, t = L) {
+  const it = selectedItem(L, t);
+  return it ? it.text.replace(/\r/g, "\n") : "";
+}
+function fillDefaults() {
+  for (const c of state.cities) for (const t of state.templates) {
+    if (t.textFrom) continue;
+    for (const L of layersOf(t)) {
+      if (c.texts[L.id] === undefined) { const d = defaultTextFor(L, t); if (d) c.texts[L.id] = personalize(c, d); }
+    }
+  }
+}
+
+function setA4(t, on) {
+  if (on === t.a4) { if (on) t.format = "pdf"; return; }
+  t.a4 = on;
+  if (on) { if (t.format !== "pdf") t.prevFormat = t.format; t.format = "pdf"; }      // l'A4 si salva sempre in PDF
+  else if (t.prevFormat) { t.format = t.prevFormat; delete t.prevFormat; }
+}
+
+/* ---------------------------------------------------------------- font */
+function fillFontBox(L, t, box) {
+  autoApply(L, t);
+  const select = h("select", { onchange: e => { L.applyFont = e.target.value; L.applyManual = true; save(); } },
+    h("option", { value: "" }, "Non cambiare il font"));
+  if (fontIndex.length) select.append(h("optgroup", { label: "Cartella font" }, fontIndex.map(f => h("option", { value: f.id }, f.name))));
+  if (localFonts.length) select.append(h("optgroup", { label: "Installati sul computer" }, localFonts.map(f => h("option", { value: f.id }, f.name))));
+  if (L.applyFont && !fontById(L.applyFont)) select.append(h("option", { value: L.applyFont }, L.applyFont.replace(/^local:/, "") + " (non disponibile)"));
+  select.value = L.applyFont || "";
+  box.replaceChildren(select);
+}
+
+/* ---------------------------------------------------------- anteprima / livelli */
+function fillPreviewBox(t, box) {
+  const pv = previews[t.id];
+  if (pv && pv.canvas) box.replaceChildren(pv.canvas, h("div", { class: "dim" }, `${pv.w} × ${pv.h} px`));
+  else if (pv && pv.error) box.replaceChildren(h("div", { title: pv.error }, "Anteprima non disponibile"));
+  else box.replaceChildren(h("div", {}, files[t.id] ? "Carico…" : "Nessun PSD"));
+}
+
+function layerLabel(it) {
+  const short = it.text.replace(/\r/g, " ⏎ ").trim();
+  return (it.groups.length ? it.groups.join(" › ") + " › " : "") + it.name +
+    "  —  “" + (short.length > 45 ? short.slice(0, 45) + "…" : short) + "”";
+}
+
+function fillLayerBox(L, t, box) {
+  const list = layerLists[t.id];
+  const items = list && list.items ? list.items : [];
+  const select = h("select", { onchange: e => {
+    const it = items[+e.target.value];
+    if (!it) return;
+    const oldDefault = defaultTextFor(L, t);
+    L.sel = { name: it.name, text: it.text };
+    const newDefault = defaultTextFor(L, t);
+    for (const c of state.cities) {                       // i testi ancora uguali al vecchio originale seguono il nuovo livello
+      if (c.texts[L.id] === undefined) { if (newDefault) c.texts[L.id] = personalize(c, newDefault); }
+      else if (normText(c.texts[L.id]) === normText(oldDefault) || normText(c.texts[L.id]) === normText(personalize(c, oldDefault))) c.texts[L.id] = personalize(c, newDefault);
+    }
+    L.applyManual = false; autoApply(L, t);
+    save(); fillLayerBox(L, t, box); renderCities();
+  } }, h("option", { value: "", disabled: "disabled" }, "Scegli il livello di testo…"));
+  items.forEach((it, i) => select.append(h("option", { value: String(i) }, layerLabel(it))));
+
+  let cur = -1;
+  if (L.sel) {
+    cur = items.findIndex(it => it.name === L.sel.name && it.text === L.sel.text);
+    if (cur < 0) cur = items.findIndex(it => it.name === L.sel.name);
+  }
+  if (L.sel && cur < 0 && !items.length) {
+    select.append(h("option", { value: "saved" }, L.sel.name + "  (salvato)"));
+    select.value = "saved";
+  } else select.value = cur >= 0 ? String(cur) : "";
+
+  const kids = [select];
+  if (list && list.loading) kids.push(h("div", { class: "muted" }, "Leggo i livelli…"));
+  else if (list && list.error) kids.push(h("div", { class: "muted" }, "⚠ " + list.error));
+  else if (items.length && cur < 0 && L === t) kids.push(h("div", { class: "muted" }, "⚠ Scegli il livello da modificare."));
+  box.replaceChildren(...kids);
+  if (fontRefresh[L.id]) fontRefresh[L.id]();
+}
+
+async function loadTemplateFile(t) {
+  const f = files[t.id];
+  delete previews[t.id];
+  if (!f) { delete layerLists[t.id]; renderTemplates(); return; }
+  layerLists[t.id] = { loading: true };
+  renderTemplates();
+  const [lr, pv, inf] = await Promise.allSettled([listPsdTextLayers(f), psdComposite(f), psdInfo(f)]);
+  if (files[t.id] !== f) return;                           // nel frattempo è stato scelto un altro file
+  if (lr.status === "fulfilled") {
+    const items = lr.value;
+    layerLists[t.id] = { items };
+    if (!(t.sel && items.some(it => it.name === t.sel.name))) {      // sceglie il livello con più parole chiave
+      const g = bestGuess(items);
+      t.sel = g ? { name: g.name, text: g.text } : null;
+    }
+    for (const x of t.extra) if (x.sel && !items.some(it => it.name === x.sel.name)) x.sel = null;   // livello aggiuntivo assente in questo PSD
+    for (const x of t.extra) autoPickExtra(t, x);                                                   // livelli aggiunti ancora vuoti: sceglie quello con «ore», «piazza»…
+  } else layerLists[t.id] = { error: lr.reason.message };
+  previews[t.id] = pv.status === "fulfilled" ? pv.value : { error: pv.reason.message };
+  const info = inf.status === "fulfilled" ? inf.value : null;
+  const a5 = isA5(info);
+  setA4(t, a5);                                              // A5 → sdoppia in A4, altrimenti no
+  if (!a5 && isBigPaper(info)) {                             // A3 o 50×70 → PDF
+    if (!t.bigPdf) { t.prevFormatBig = t.format; t.bigPdf = true; }
+    t.format = "pdf";
+  } else if (t.bigPdf) {
+    t.bigPdf = false;
+    if (t.prevFormatBig) t.format = t.prevFormatBig;
+    delete t.prevFormatBig;
+  }
+  for (const L of layersOf(t)) { L.applyManual = false; autoApply(L, t); }
+  fillDefaults();
+  save(); renderTemplates(); renderCities();
+}
+
+function fillPresetBox(t, box) {
+  if (!t.presets.length) { box.replaceChildren(); return; }
+  box.replaceChildren(
+    h("label", { style: "margin-top:8px" }, "Preset"),
+    h("div", { class: "chips" }, t.presets.map(p => h("span", { class: "chip" }, p.name,
+      h("button", { title: "Elimina il preset", onclick: async () => {
+        if (!confirm(`Eliminare il preset «${p.name}»?`)) return;
+        t.presets = t.presets.filter(x => x !== p);
+        try { await kvDelete("preset:" + p.id); } catch (e) {}
+        for (const c of state.cities) if (c.use[t.id] === p.id) c.use[t.id] = "orig";
+        save(); renderTemplates(); renderCities();
+      } }, "✕")))));
+}
+
+/* ------------------------------------------------------------ modelli */
+/* Ordine dei modelli = ordine delle colonne: si trascina il nome (qui o nell'intestazione della colonna). */
+let dragTplId = null;
+function moveTemplate(fromId, toId) {
+  const from = state.templates.findIndex(t => t.id === fromId), to = state.templates.findIndex(t => t.id === toId);
+  if (from < 0 || to < 0 || from === to) return;
+  const [t] = state.templates.splice(from, 1);
+  state.templates.splice(to, 0, t);                       // prende il posto del modello su cui viene lasciato
+  save(); renderTemplates(); renderCities();
+}
+function wireReorder(handle, zone, t, dragImage) {
+  handle.draggable = true;
+  handle.addEventListener("dragstart", e => {
+    dragTplId = t.id;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", t.id);
+    if (dragImage) e.dataTransfer.setDragImage(dragImage, 16, 16);
+  });
+  handle.addEventListener("dragend", () => {
+    dragTplId = null;
+    document.querySelectorAll(".dropTarget").forEach(el => el.classList.remove("dropTarget"));
+  });
+  zone.addEventListener("dragover", e => { if (dragTplId && dragTplId !== t.id) { e.preventDefault(); zone.classList.add("dropTarget"); } });
+  zone.addEventListener("dragleave", () => zone.classList.remove("dropTarget"));
+  zone.addEventListener("drop", e => { e.preventDefault(); zone.classList.remove("dropTarget"); if (dragTplId) moveTemplate(dragTplId, t.id); });
+}
+
+/* Eliminando un modello si chiude anche il suo progetto in Photopea. */
+function closeTemplateDoc(t) {
+  const fp = openDocs[t.id];
+  delete openDocs[t.id];
+  if (!fp) return;
+  ppExclusive(async () => {
+    if (session) return;
+    try { if (await activateByFp(fp)) await closeDoc(); } catch (e) {}
+  });
+}
+function removeTemplate(t) {
+  state.templates = state.templates.filter(x => x !== t);
+  delete files[t.id]; delete fileHandles[t.id];
+  for (const L of layersOf(t)) delete fontRefresh[L.id];
+  for (const o of state.templates) if (o.textFrom === t.id) o.textFrom = "";
+  closeTemplateDoc(t);
+  for (const p of t.presets) kvDelete("preset:" + p.id).catch(() => {});
+  for (const c of state.cities) kvDelete(`own:${c.id}:${t.id}`).catch(() => {});
+  save(); renderTemplates(); renderCities();
+}
+
+function removeExtraLayer(t, x) {
+  t.extra = t.extra.filter(y => y !== x);
+  delete fontRefresh[x.id];
+  for (const c of state.cities) delete c.texts[x.id];
+  save(); renderTemplates(); renderCities();
+}
+
+function renderTemplates() {
+  $("#templates").replaceChildren(...state.templates.map(t => {
+    const layerBox = h("div"), pvBox = h("div", { class: "pv" }), fontBox = h("div"), presetBox = h("div");
+    const fmt = h("select", { style: "width:auto", onchange: e => { t.format = e.target.value; save(); } },
+      ["png", "jpg", "pdf"].map(f => h("option", { value: f }, f.toUpperCase())));
+    fmt.value = t.a4 ? "pdf" : t.format;
+    fmt.disabled = t.a4;
+    const a4 = h("input", { type: "checkbox", checked: t.a4, onchange: e => {
+      setA4(t, e.target.checked);
+      fmt.value = t.a4 ? "pdf" : t.format; fmt.disabled = t.a4;
+      save();
+    } });
+
+    fontRefresh[t.id] = () => fillFontBox(t, t, fontBox);
+    fillLayerBox(t, t, layerBox); fillFontBox(t, t, fontBox); fillPreviewBox(t, pvBox); fillPresetBox(t, presetBox);
+
+    const extras = t.extra.map(x => {                       // livelli di testo aggiuntivi, ognuno con il suo font
+      const lb = h("div"), fb = h("div");
+      fontRefresh[x.id] = () => fillFontBox(x, t, fb);
+      fillLayerBox(x, t, lb); fillFontBox(x, t, fb);
+      return h("div", { class: "extraLayer" },
+        h("div", { class: "extraHead" }, h("span", {}, "Livello aggiuntivo"),
+          h("button", { title: "Rimuovi questo livello", onclick: () => removeExtraLayer(t, x) }, "✕")),
+        h("div", {}, h("label", {}, "Livello di testo"), lb),
+        h("div", {}, h("label", {}, "Font"), fb));
+    });
+    const addLayer = h("button", { class: "addLayer", title: "Aggiungi un altro livello di testo da modificare, con il suo font", onclick: () => {
+      const x = { id: "x" + uid(), sel: null, applyFont: "", applyManual: false };
+      t.extra.push(x);
+      autoPickExtra(t, x);                                   // sceglie da solo il livello con «ore», «piazza»… non ancora usato
+      fillDefaults();
+      save(); renderTemplates(); renderCities();
+    } }, "+ Livello");
+
+    const editing = !!(session && session.tpl && session.t === t);
+    const editBtn = h("button", { class: "pencil" + (editing ? " active" : ""), style: "margin-left:auto; white-space:nowrap",
+      title: editing ? "Salva il PSD sopra il file originale" : "Modifica il PSD qui, senza aprire Photopea altrove, e salvalo sopra il file originale",
+      onclick: () => toggleTemplateEdit(t) }, "✎");
+    editBtn.disabled = !files[t.id];
+    const bar = h("div", { class: "tplBar", title: "Trascina per cambiare l'ordine dei modelli" },
+      h("span", { class: "grip" }, "⠿"), h("span", { class: "tplTitle" }, t.name),
+      h("button", { class: "tplClose", title: "Rimuovi il modello", onclick: e => { e.stopPropagation(); removeTemplate(t); } }, "✕"));
+    const box = h("div", { class: "tpl" }, bar,
+      h("div", { class: "tplBody" },
+        h("div", { class: "tplGrid" }, pvBox,
+          h("div", { class: "tplRight" },
+            h("div", { class: "row nowrap" }, fmt, h("label", { class: "check", title: "Due copie affiancate su un foglio A4" }, a4, "A4"),
+              editBtn),
+            h("div", {}, h("label", {}, "Livello di testo"), layerBox),
+            h("div", {}, h("label", {}, "Font"), fontBox),
+            ...extras,
+            addLayer,
+            presetBox))));
+    wireReorder(bar, box, t, box);
+    return box;
+  }));
+}
+
+/* ------------------------------------------------------------ città */
+function currentUse(c, t) {
+  const v = c.use[t.id] || "orig";
+  if (v === "orig") return "orig";
+  if (v === "own") return c.own[t.id] ? "own" : "orig";
+  return t.presets.some(p => p.id === v) ? v : "orig";
+}
+/* Modello da cui la colonna prende il testo (se impostato). */
+function sourceOf(t) { return t.textFrom ? state.templates.find(o => o.id === t.textFrom) || null : null; }
+/* Livello corrispondente (stessa posizione) nel modello sorgente. */
+function sourceLayer(t, L) { const s = sourceOf(t); return s ? (layersOf(s)[layersOf(t).indexOf(L)] || null) : null; }
+/* Testo da usare per un livello: quello della cella, oppure quello della colonna scelta nella stessa riga (stessa città). */
+function textFor(c, L, t) {
+  if (t.textFrom) { const sl = sourceLayer(t, L); return sl ? (c.texts[sl.id] || "") : ""; }
+  return c.texts[L.id] || "";
+}
+function isLayerFilled(c, L, t) {
+  const txt = textFor(c, L, t);
+  if (!txt.trim()) return false;
+  const ref = t.textFrom ? sourceLayer(t, L) : L;                  // si confronta con l'originale del PSD da cui viene il testo
+  return !(ref && ref.sel && normText(txt) === normText(ref.sel.text));    // invariato rispetto al PSD = non compilato
+}
+function isFilled(c, t) { return layersOf(t).some(L => L.sel && isLayerFilled(c, L, t)); }
+function formatText(t, text) {
+  return text.trim().replace(/\r?\n/g, "\r");
+}
+function layerTitle(L, t) {
+  const it = selectedItem(L, t);
+  return it ? it.name : (L.sel ? L.sel.name : "(nessun livello)");
+}
+
+/* Scegliendo un preset per una città, gli stessi preset (stesso nome) si attivano nelle colonne che usano lo stesso testo. */
+function propagateUse(c, t, value) {
+  const root = sourceOf(t) || t;
+  const group = [root, ...state.templates.filter(o => o.textFrom === root.id)].filter(o => o !== t);
+  if (!group.length || value === "own") return false;
+  const name = value === "orig" ? null : (t.presets.find(p => p.id === value) || {}).name;
+  if (value !== "orig" && !name) return false;
+  let changed = false;
+  for (const o of group) {
+    if (value === "orig") {
+      if (c.use[o.id] && c.use[o.id] !== "orig" && c.use[o.id] !== "own") { c.use[o.id] = "orig"; changed = true; }
+    } else {
+      const p = o.presets.find(x => x.name === name);
+      if (p && c.use[o.id] !== p.id) { c.use[o.id] = p.id; changed = true; }
+    }
+  }
+  return changed;
+}
+
+/* AA è solo un'indicazione: acceso = il livello è in tutto maiuscolo nel PSD (non si può scrivere in minuscolo). */
+function aaBadge(L, t) {
+  const it = selectedItem(L, t);
+  const on = !!(it && it.caps);
+  return h("span", { class: "aa" + (on ? " on" : ""),
+    title: layerTitle(L, t) + (on ? ": il livello è in tutto maiuscolo nel PSD" : ": il testo può essere minuscolo") }, "AA");
+}
+
+function renderCities() {
+  document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
+  const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
+  const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
+  $("#cities").style.width = tableW + "px";
+  document.documentElement.style.setProperty("--tw", tableW + "px");
+  /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
+  const headCell = t => {
+    const dependents = state.templates.some(o => o.textFrom === t.id);
+    const aa = layersOf(t).length === 1 ? aaBadge(t, t) : null;     // con più livelli gli AA stanno sopra le singole caselle
+    const bar = h("div", { class: "tplBar", title: "Trascina per cambiare l'ordine dei modelli" },
+      h("span", { class: "grip" }, "⠿"), h("span", { class: "tplTitle" }, t.name || "(senza nome)"), aa);
+    const kids = [bar];
+    const options = state.templates.filter(o => o !== t && !o.textFrom);
+    if (state.templates.length > 1) {                         // la riga «testo di:» c'è sempre (anche nascosta): il nome non si sposta
+      const usable = !dependents && options.length > 0;
+      const sel = h("select", { onchange: e => { t.textFrom = e.target.value; save(); renderCities(); } },
+        h("option", { value: "" }, "—"), options.map(o => h("option", { value: o.id }, o.name || "(senza nome)")));
+      sel.value = t.textFrom || "";
+      const row = h("div", { class: "colFrom" }, "testo di:", sel);
+      if (!usable) row.style.visibility = "hidden";
+      kids.push(row);
+    }
+    const th = h("th", { class: "colBox" }, ...kids);
+    th.style.width = colW(t) + "px";
+    wireReorder(bar, th, t, th);
+    return th;
+  };
+  const head = h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
+  const rows = state.cities.map(c => {
+    const refs = {};
+    cityRefs[c.id] = refs;
+    const cells = state.templates.map(t => {
+      const layers = layersOf(t);
+      const tas = layers.map((L, i) => {
+        const sl = t.textFrom ? sourceLayer(t, L) : null;
+        const ta = h("textarea", { rows: 3, value: t.textFrom ? (sl ? (c.texts[sl.id] || "") : "") : (c.texts[L.id] === undefined ? "" : c.texts[L.id]),
+          oninput: e => {
+            c.texts[L.id] = e.target.value; save();
+            for (const o of state.templates) if (o.textFrom === t.id) {
+              const ol = layersOf(o)[i];
+              if (ol && refs[ol.id]) refs[ol.id].value = e.target.value;
+            }
+          } });
+        ta.disabled = !!t.textFrom;
+        refs[L.id] = ta;
+        return h("div", { class: "layerCol" }, layers.length > 1 ? h("div", { style: "margin:2px 0 4px" }, aaBadge(L, t)) : null, ta);
+      });
+
+      const active = session && session.c === c && session.t === t;
+      const pencil = h("button", { class: "pencil" + (active ? " active" : ""),
+        title: active ? "Salva la modifica" : "Modifica il PSD per questa città",
+        onclick: () => toggleEdit(c, t) }, "✎");
+      const kids = [];
+      if (t.presets.length || c.own[t.id]) {                 // il menu dei layout compare solo dopo aver creato un preset
+        const use = h("select", { title: "Versione del PSD da usare", onchange: e => {
+          c.use[t.id] = e.target.value;
+          const moved = propagateUse(c, t, e.target.value);   // stessi preset nelle colonne con lo stesso testo
+          save();
+          if (moved) renderCities();
+        } },
+          h("option", { value: "orig" }, "PSD originale"),
+          t.presets.map(p => h("option", { value: p.id }, "Preset: " + p.name)),
+          c.own[t.id] ? h("option", { value: "own" }, "Solo questa città") : null);
+        use.value = currentUse(c, t);
+        kids.push(h("span", { class: "lbl" }, "layout:"), use);
+      }
+      kids.push(pencil);
+      return h("td", { class: "cell" }, h("div", { class: "layersRow" }, ...tas), h("div", { class: "cellRow" }, ...kids));
+    });
+    return h("tr", {},
+      h("td", {}, h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
+        h("input", { value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
+        h("button", { title: "Rimuovi città", onclick: async () => {
+          state.cities = state.cities.filter(x => x !== c); save();
+          for (const t of state.templates) { try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {} }
+          renderCities();
+        } }, "✕")),
+        h("input", { class: "cityExtra", value: c.ora || "", placeholder: "Ore",
+          title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
+          oninput: e => { c.ora = e.target.value; save(); }, onchange: () => applyCityField(c, "ora") }),
+        h("input", { class: "cityExtra", value: c.piazza || "", placeholder: "Piazza",
+          title: "Sostituisce tutto il testo «Piazza …», «Parco …», «Stazione …» o «Via …» in tutti i testi di questa città",
+          oninput: e => { c.piazza = e.target.value; save(); }, onchange: () => applyCityField(c, "piazza") }))),
+      ...cells);
+  });
+  $("#cities").replaceChildren(head, ...rows);
+  updateExportMode();
+}
+
+/* «+ Modello» apre subito la finestra per scegliere uno o più PSD: ognuno diventa un modello.
+   Se un PSD ha lo stesso nome di un modello salvato, ritrova le sue impostazioni (preset, testi, font…). */
+async function addTemplatesFromFiles(list, fps = [], handles = []) {
+  const created = [];
+  list.forEach((f, i) => {
+    const base = f.name.replace(/\.[^.]+$/, "");
+    let t = state.dormant.find(x => x.psdName === f.name) || state.dormant.find(x => !x.psdName && x.name === base);
+    if (t) state.dormant = state.dormant.filter(x => x !== t);
+    else t = newTemplate("t" + uid(), base);
+    t.psdName = f.name;
+    t.name = base;                                            // il nome è sempre quello del PSD
+    files[t.id] = f;
+    if (handles[i]) fileHandles[t.id] = handles[i]; else delete fileHandles[t.id];
+    if (fps[i]) openDocs[t.id] = fps[i];
+    created.push(t);
+  });
+  created.sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9));
+  state.templates.push(...created);
+  save(); renderTemplates(); renderCities();
+  await Promise.all(created.map(t => loadTemplateFile(t)));
+  renderCities();
+  for (const t of created) if (!openDocs[t.id]) openTemplateInPhotopea(t);     // come Ctrl+O, uno dopo l'altro
+}
+const PSD_TYPES = [{ description: "Photoshop", accept: { "image/vnd.adobe.photoshop": [".psd", ".psb"] } }];
+async function grabFallback() {                                // finestra annullata: provo con il documento aperto a mano in Photopea
+  const r = await grabOpenDocument();
+  if (r) addTemplatesFromFiles([r.file], [r.fp]);
+}
+$("#addTpl").onclick = async () => {
+  if (window.showOpenFilePicker) {                             // Chrome / Edge: tengo la maniglia dei file per poterli sovrascrivere
+    let handles;
+    try { handles = await window.showOpenFilePicker({ multiple: true, id: "psd-open", types: PSD_TYPES }); }
+    catch (e) { if (e && e.name === "AbortError") grabFallback(); return; }
+    const list = await Promise.all(handles.map(h => h.getFile()));
+    if (list.length) addTemplatesFromFiles(list, [], handles);
+    return;
+  }
+  const input = document.createElement("input");
+  input.type = "file"; input.multiple = true; input.accept = ".psd,.psb";
+  input.addEventListener("change", () => { const list = [...input.files]; if (list.length) addTemplatesFromFiles(list); });
+  input.addEventListener("cancel", grabFallback);
+  input.click();
+};
+function addCityAndFocus() {
+  state.cities.push(newCity("c" + uid(), "")); fillDefaults(); save(); renderCities();
+  const rows = $("#cities").querySelectorAll("tr"), inp = rows[rows.length - 1].querySelector("input");
+  if (inp) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
+}
+$("#addCity").onclick = addCityAndFocus;
+
+/* Scorciatoie: Ctrl+N nuova città, Ctrl+Maiusc+N «+ Modello», Ctrl+D «Genera tutto». Ctrl+N e Ctrl+Maiusc+N sono riservate
+   dal browser (nuova finestra / navigazione in incognito) e in una scheda normale potrebbero non arrivare alla pagina:
+   per questo funzionano anche con Alt al posto di Ctrl (Alt+N, Alt+Maiusc+N, Alt+D). */
+document.addEventListener("keydown", e => {
+  if (e.repeat || document.querySelector("dialog[open]")) return;
+  const mod = (e.ctrlKey || e.metaKey) !== e.altKey && (e.ctrlKey || e.metaKey || e.altKey);   // Ctrl (o Cmd) oppure Alt, non insieme
+  if (!mod) return;
+  let act = null;
+  if (e.code === "KeyN") act = e.shiftKey ? "tpl" : "city";
+  else if (e.code === "KeyD" && !e.shiftKey) act = "run";
+  if (!act) return;
+  e.preventDefault();
+  if (act === "city") addCityAndFocus(); else if (act === "tpl") $("#addTpl").click(); else $("#run").click();
+}, true);
+$("#doImport").onclick = () => {
+  const lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
+  for (const line of lines) {
+    const cols = line.split("\t");
+    const texts = {};
+    state.templates.forEach((t, i) => {
+      const txt = (cols[i + 1] || "").split(/\s*\|\s*/).join("\n").trim();
+      if (txt) texts[t.id] = txt;
+    });
+    state.cities.push(newCity("c" + uid(), (cols[0] || "").trim(), texts));
+  }
+  fillDefaults();
+  $("#imp").value = ""; save(); renderCities();
+};
+
+if (!window.showDirectoryPicker) {
+  const o = $("#mode option[value=dir]"); o.disabled = true; o.textContent = "Cartelle sul disco (solo Chrome / Edge)";
+  $("#mode").value = "zipeach";
+}
+const setMode = v => { const o = $(`#mode option[value=${v}]`); if (o && !o.disabled) $("#mode").value = v; };
+const getMode = () => $("#mode").value;
+/* Con una sola città o un solo modello si esporta direttamente solo i file (senza cartelle né ZIP).
+   Succede quando la situazione cambia; se poi scegli tu un'altra modalità, resta la tua scelta. */
+let lastSingle = null, modeBeforeAuto = null;
+function updateExportMode() {
+  const nCities = state.cities.filter(c => c.name.trim()).length;
+  const nTpl = state.templates.length;
+  const single = nCities === 1 || nTpl === 1;
+  if (single === lastSingle) return;
+  lastSingle = single;
+  if (single) { modeBeforeAuto = getMode(); setMode("files"); }
+  else if (modeBeforeAuto) { setMode(modeBeforeAuto); modeBeforeAuto = null; }
+}
+
+const logEl = $("#log");
+function log(msg, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  logEl.append(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+let toastTimer = null;
+function toast(msg, ms) {
+  const el = $("#toast");
+  clearTimeout(toastTimer);
+  if (!msg) { el.hidden = true; return; }
+  el.textContent = msg; el.hidden = false;
+  if (ms) toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+/* ------------------------------------------------------------ viste */
+let view = "center";
+function setView(v) {
+  view = v;
+  document.body.classList.remove("m-center", "m-pp", "m-split");
+  document.body.classList.add("m-" + v);
+  $("#eye").title = v === "split" ? "Nascondi Photopea" : "Mostra Photopea";
+}
+$("#eye").onclick = () => setView(view === "center" ? "split" : "center");
+
+/* Mostra Photopea (con un messaggio) quando serve un tuo intervento; poi ripristina la vista. */
+let viewBeforeReveal = null;
+function revealPhotopea(msg) {
+  if (viewBeforeReveal === null) viewBeforeReveal = view;
+  setView("pp");
+  toast(msg);
+}
+function restoreAfterReveal() {
+  if (viewBeforeReveal !== null) { setView(viewBeforeReveal); viewBeforeReveal = null; }
+  toast();
+}
+
+function setSplit(px) {
+  const w = Math.max(320, Math.min(window.innerWidth - 320, px));
+  document.documentElement.style.setProperty("--split", w + "px");
+  try { localStorage.setItem("grafiche-split", String(Math.round(w))); } catch (e) {}
+}
+{
+  const saved = +localStorage.getItem("grafiche-split");
+  if (saved) setSplit(saved);
+  /* Evidenziazione: Photopea è un altro sito e, quando il mouse ci entra, la pagina non riceve più eventi (e il
+     bordo resterebbe acceso). Finché il mouse è sul bordo c'è uno strato trasparente sotto di lui: appena esci
+     lo strato lo vede, spegne l'evidenziazione e sparisce. */
+  const divider = $("#divider");
+  let hoverShield = null;
+  const hoverEnd = () => { if (hoverShield) { hoverShield.remove(); hoverShield = null; } divider.classList.remove("hot"); };
+  divider.addEventListener("mouseenter", () => {
+    if (hoverShield || divider.classList.contains("dragging")) return;
+    divider.classList.add("hot");
+    hoverShield = document.createElement("div");
+    hoverShield.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:7";
+    hoverShield.addEventListener("mousemove", hoverEnd);
+    hoverShield.addEventListener("mouseenter", hoverEnd);
+    document.body.append(hoverShield);
+  });
+  window.addEventListener("blur", hoverEnd);
+
+  divider.addEventListener("pointerdown", e => {
+    hoverEnd();
+    e.preventDefault();
+    const shield = document.createElement("div");           // evita che l'iframe di Photopea catturi il mouse
+    shield.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;cursor:col-resize";
+    document.body.append(shield);
+    divider.classList.add("dragging");
+    const end = () => { shield.remove(); divider.classList.remove("dragging"); };
+    shield.addEventListener("pointermove", ev => setSplit(ev.clientX));
+    shield.addEventListener("pointerup", end);
+    shield.addEventListener("pointercancel", end);
+  });
+}
+
+/* ------------------------------------------------------ ponte con Photopea */
+let frame = null;
+function startPhotopea() {
+  if (frame) return;
+  frame = document.createElement("iframe");
+  frame.id = "pp";
+  frame.allow = "clipboard-read; clipboard-write";
+  frame.referrerPolicy = "origin";
+  frame.src = "https://www.photopea.com#" + encodeURIComponent(JSON.stringify({ environment: { intro: false } }));
+  loadedFonts.clear();
+  $("#ppHost").replaceChildren(frame);
+}
+
+let waiter = null;
+let seq = 0;
+
+window.addEventListener("message", e => {
+  if (!frame || e.source !== frame.contentWindow || !waiter) return;
+  if (waiter.test(e.data)) {
+    const w = waiter; waiter = null; clearTimeout(w.timer); w.resolve(e.data);
+  }
+});
+
+function waitFor(test, ms, what) {
+  return new Promise((resolve, reject) => {
+    const w = { test, resolve };
+    w.timer = setTimeout(() => { if (waiter === w) waiter = null; reject(new Error("Nessuna risposta da Photopea: " + what)); }, ms);
+    waiter = w;
+  });
+}
+
+/* Esegue uno script in Photopea. Lo script può assegnare una stringa alla variabile RET. */
+async function ppRun(body, ms = 120000, what = "script") {
+  const tok = "T" + (++seq) + ":";
+  const p = waitFor(d => typeof d === "string" && d.startsWith(tok), ms, what);
+  frame.contentWindow.postMessage(
+    `var RET="";try{\n${body}\n}catch(e){RET="ERR "+e;}\napp.echoToOE(${JSON.stringify(tok)}+RET);`, "*");
+  const out = (await p).slice(tok.length);
+  if (out.startsWith("ERR ")) throw new Error(out.slice(4));
+  return out;
+}
+
+/* Un'operazione alla volta su Photopea. */
+let ppChain = Promise.resolve();
+function ppExclusive(fn) {
+  const p = ppChain.then(fn);
+  ppChain = p.then(() => {}, () => {});
+  return p;
+}
+
+/* Un'immagine di 1 pixel: aprirla fa uscire Photopea dalla schermata iniziale. */
+const DUMMY_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), c => c.charCodeAt(0)).buffer;
+
+async function ppAlive() { try { await ppRun("RET='pong'", 1500, "avvio"); return true; } catch (e) { return false; } }
+/* L'editor risponde ai comandi sui documenti (non solo ai ping)? */
+async function ppDocApi(ms) { try { await ppRun("RET = String(app.documents.length)", ms, "documenti"); return true; } catch (e) { return false; } }
+/* Un progetto vuoto (1 pixel) resta sempre aperto sullo sfondo: così l'editor di Photopea resta attivo
+   anche quando i PSD vengono chiusi, e si possono fare nuove generazioni. */
+async function ensureBaseDoc() {
+  let n = 1;
+  try { n = Number(await ppRun("RET = String(app.documents.length)", 8000, "documenti")); } catch (e) { return; }
+  if (n > 0) return;
+  frame.contentWindow.postMessage(DUMMY_PNG.slice(0), "*");
+  for (let i = 0; i < 20; i++) {
+    await sleep(500);
+    try { if (Number(await ppRun("RET = String(app.documents.length)", 4000, "documenti")) > 0) return; } catch (e) {}
+  }
+}
+
+let dummyTried = false;
+async function ensurePhotopea(reveal = true) {
+  let alive = false;
+  for (let i = 0; i < 60 && !alive; i++) { alive = await ppAlive(); if (!alive) await sleep(500); }
+  if (!alive) throw new Error("Photopea non risponde");
+  if (await ppDocApi(2500)) { await ensureBaseDoc(); return; }
+
+  toast("Avvio Photopea…");
+  try {
+    if (!dummyTried) {                                   // un solo tentativo automatico per sessione
+      dummyTried = true;
+      frame.contentWindow.postMessage(DUMMY_PNG.slice(0), "*");
+      for (let i = 0; i < 10; i++) {
+        await sleep(800);
+        if (await ppDocApi(1500)) { toast(); return; }          // l'immagine di avvio resta aperta come progetto vuoto
+      }
+    }
+    if (!reveal) throw new Error("Photopea non è pronto");
+    revealPhotopea("Photopea non è partito: clicca «Start using Photopea» o chiudi la finestra aperta. Aspetto…");
+    for (let i = 0; i < 90; i++) {
+      await sleep(2000);
+      if (await ppDocApi(2500)) { await ensureBaseDoc(); restoreAfterReveal(); return; }
+    }
+    restoreAfterReveal();
+    throw new Error("Photopea non risponde");
+  } catch (e) { toast(); throw e; }
+}
+async function ensureOrAlert() {
+  try { await ensurePhotopea(true); }
+  catch (e) {
+    alert("Photopea non risponde. Aspetta che sia caricato (serve internet) e riprova: i PSD vanno aperti in Photopea prima di generare. Se vedi una finestra di Photopea da chiudere, usa l'occhio per passare alla vista Photopea.");
+    e.alerted = true;
+    throw e;
+  }
+}
+
+async function docInfo(ms = 20000) {
+  const r = await ppRun(`try{ RET = app.documents.length + ":" + app.activeDocument.layers.length; }catch(e){ RET = app.documents.length + ":0"; }`, ms, "stato documenti");
+  const [n, l] = r.split(":").map(Number);
+  return { docs: n, layers: l };
+}
+
+async function openDoc(name, buffer) {
+  let before = null;
+  for (let i = 0; i < 4 && before === null; i++) {
+    try { before = (await docInfo()).docs; } catch (e) { if (i === 3) throw e; }
+  }
+  frame.contentWindow.postMessage(buffer.slice(0), "*");
+  const t0 = Date.now();
+  while (Date.now() - t0 < 300000) {          // durante l'apertura di un PSD grande Photopea può restare occupato a lungo
+    await sleep(800);
+    try {
+      const info = await docInfo(15000);
+      if (info.docs > before && info.layers > 0) { await sleep(400); return; }
+    } catch (e) { /* ancora occupato: riprovo */ }
+  }
+  throw new Error("Photopea non ha aperto " + name + " (forse c'è una finestra di Photopea da chiudere, ad esempio font mancanti: usa l'occhio per vederla).");
+}
+
+async function closeDoc() {
+  try {
+    await ppRun(`
+var ok = false;
+try { app.activeDocument.close(SaveOptions.DONOTSAVECHANGES); ok = true; } catch (e) {}
+if (!ok) { try { app.activeDocument.close(); ok = true; } catch (e) {} }
+if (!ok) RET = "ERR chiusura non disponibile";`, 60000, "chiusura documento");
+  } catch (e) {
+    log("⚠ Non riesco a chiudere il documento in Photopea (" + e.message + "): resta aperto e vado avanti.", "err");
+  }
+  await sleep(300);
+}
+
+/* I documenti aperti da un file non hanno un nome affidabile: li riconosco da dimensioni e numero di livelli. */
+const FP_JS = `function fpOf(d) { return d.width + "x" + d.height + ":" + d.layers.length; }`;
+const openDocs = {};      // id modello -> impronta del PSD aperto al momento della scelta
+async function docFingerprint() { return ppRun(`${FP_JS}\nRET = fpOf(app.activeDocument);`, 20000, "documento"); }
+async function activateByFp(fp) {
+  const r = await ppRun(`${FP_JS}
+var FP = ${JSON.stringify(fp)}, ok = false;
+try { if (fpOf(app.activeDocument) === FP) ok = true; } catch (e) {}
+if (!ok) {
+  for (var i = app.documents.length - 1; i >= 0 && !ok; i--) {
+    try { if (fpOf(app.documents[i]) === FP) { app.activeDocument = app.documents[i]; ok = (fpOf(app.activeDocument) === FP); } } catch (e) {}
+  }
+}
+RET = ok ? "OK" : "NO";`, 30000, "ricerca documento");
+  return r === "OK";
+}
+
+/* ----------------------------------------------------------- font su Photopea */
+async function loadFontBatch(buffers) {
+  if (!buffers.length) return;
+  let got = 0;
+  const p = waitFor(d => d === "done" && ++got >= buffers.length, 3000 + buffers.length * 600, "caricamento font").catch(() => null);
+  for (const b of buffers) frame.contentWindow.postMessage(b.slice(0), "*");
+  await p;
+  await sleep(300);
+}
+
+/* Carica su Photopea tutti i font della cartella (una volta per sessione). */
+async function syncFontsInner() {
+  const todo = fontIndex.filter(f => !loadedFonts.has(f.id));
+  if (!todo.length || fontLoadDeclined) return;
+  if (todo.length > 300 && !confirm(`Caricare ${todo.length} font su Photopea? Può richiedere molto tempo.`)) { fontLoadDeclined = true; return; }
+  for (let i = 0; i < todo.length; i += 8) {
+    const part = todo.slice(i, i + 8), bufs = [], ok = [];
+    for (const f of part) {
+      try { bufs.push(await (await f.getFile()).arrayBuffer()); ok.push(f); }
+      catch (e) { log(`⚠ Font ${f.name}: ${e.message}`, "err"); loadedFonts.add(f.id); }
+    }
+    await loadFontBatch(bufs);
+    ok.forEach(f => loadedFonts.add(f.id));
+    updateFontStatus(`carico ${Math.min(i + 8, todo.length)}/${todo.length}`);
+    toast(`Carico i font ${Math.min(i + 8, todo.length)}/${todo.length}…`);
+  }
+  await sleep(1500);                      // Photopea finisce di registrarli prima di aprire i PSD
+  toast();
+  updateFontStatus();
+}
+function syncFonts() {
+  return ppExclusive(async () => {
+    if (session || !fontIndex.length) return;
+    try { await ensurePhotopea(false); } catch (e) { return; }
+    await syncFontsInner();
+  });
+}
+/* I font installati sono tanti: si caricano solo quelli scelti. */
+async function loadSelectedLocalFonts(tpls) {
+  const need = [];
+  for (const t of tpls) for (const L of layersOf(t)) {
+    const f = fontById(L.applyFont);
+    if (f && f.source === "local" && !loadedFonts.has(f.id) && !need.includes(f)) need.push(f);
+  }
+  if (!need.length) return;
+  const bufs = [];
+  for (const f of need) bufs.push(await (await f.getFile()).arrayBuffer());
+  await loadFontBatch(bufs);
+  need.forEach(f => loadedFonts.add(f.id));
+  updateFontStatus();
+}
+
+/* ---------------------------------------------------------- testo e livelli */
+/* Trova il livello di testo: prima per percorso salvato (hint), poi per nome e testo, poi cercando «XX». */
+async function findTextLayer(sel, hint) {
+  const hintArr = hint ? String(hint).split(",").map(Number) : null;
+  const r = await ppRun(`
+var HINT = ${JSON.stringify(hintArr)};
+var TN = ${JSON.stringify(sel ? sel.name : "")}, TT = ${JSON.stringify(sel ? normText(sel.text) : "")};
+function norm(s) { return String(s).replace(/\\u0000/g, "").replace(/\\r\\n|\\n/g, "\\r").replace(/\\s+$/, ""); }
+var found = [];
+function walk(layers, path) {
+  for (var i = 0; i < layers.length; i++) {
+    var l = layers[i], p = path.concat([i]);
+    try { if (l.kind === LayerKind.TEXT) found.push({ p: p, n: l.name, c: norm(l.textItem.contents) }); } catch (e) {}
+    try { if (l.layers && l.layers.length > 0) walk(l.layers, p); } catch (e) {}
+  }
+}
+if (HINT) {
+  try {
+    var cur0 = app.activeDocument.layers, L0 = null;
+    for (var j = 0; j < HINT.length; j++) { L0 = cur0[HINT[j]]; if (j < HINT.length - 1) cur0 = L0.layers; }
+    if (L0 && L0.kind === LayerKind.TEXT) RET = HINT.join(",");
+  } catch (e) {}
+}
+if (!RET) {
+  walk(app.activeDocument.layers, []);
+  var pick = null, k;
+  if (TN || TT) {
+    for (k = 0; k < found.length && !pick; k++) if (found[k].n === TN && found[k].c === TT) pick = found[k];
+    for (k = 0; k < found.length && !pick; k++) if (TN && found[k].n === TN) pick = found[k];
+    for (k = 0; k < found.length && !pick; k++) if (TT && found[k].c === TT) pick = found[k];
+  } else {
+    for (k = 0; k < found.length && !pick; k++) if (found[k].c.indexOf("XX") >= 0) pick = found[k];
+  }
+  RET = pick ? pick.p.join(",") : "NONE";
+}`, 60000, "ricerca livello di testo");
+  if (r === "NONE") {
+    throw new Error(sel
+      ? `Livello di testo «${sel.name}» non trovato nel PSD aperto in Photopea.`
+      : "Non trovo il livello di testo: sceglilo dal menu del modello.");
+  }
+  return r;
+}
+
+/* Imposta il testo e, se richiesto, il font. Restituisce "" oppure "WARN …". */
+async function setText(path, text, fonts) {
+  return ppRun(`
+var P = [${path}], cur = app.activeDocument.layers, L = null;
+for (var i = 0; i < P.length; i++) { L = cur[P[i]]; if (i < P.length - 1) cur = L.layers; }
+L.textItem.contents = ${JSON.stringify(text)};
+var F = ${JSON.stringify(fonts || [])};
+if (F.length) {
+  var okFont = "";
+  try {
+    for (var k = 0; k < F.length && !okFont; k++) { L.textItem.font = F[k]; if (String(L.textItem.font) === F[k]) okFont = F[k]; }
+    if (!okFont) { L.textItem.font = F[0]; RET = "WARN non riesco a verificare il font «" + F[0] + "»: impostato comunque"; }
+  } catch (e) { RET = "WARN font non applicato: " + e; }
+}`, 60000, "modifica testo");
+}
+
+async function exportDoc(fmt, ms = 300000) {
+  const p = waitFor(d => d instanceof ArrayBuffer, ms, "esportazione " + fmt);
+  frame.contentWindow.postMessage(`app.activeDocument.saveToOE(${JSON.stringify(fmt)});`, "*");
+  return new Uint8Array(await p);
+}
+
+/* ---------------------------------- documento aperto a mano in Photopea */
+/* Esporta il documento attivo di Photopea come file PSD (se non è già il PSD di un modello). */
+function grabOpenDocument() {
+  return ppExclusive(async () => {
+    if (session) return null;
+    try {
+      await ensurePhotopea(false);
+      const info = await ppRun(`${FP_JS}
+function px(v) { return Number(String(v).replace(/[^0-9.]/g, "")); }
+try {
+  var d = app.activeDocument;
+  RET = (px(d.width) === 1 && px(d.height) === 1) ? "NONE" : fpOf(d) + "|" + (d.name || "");
+} catch (e) { RET = "NONE"; }`, 20000, "documento attivo");
+      if (info === "NONE") return null;
+      const cut = info.indexOf("|");
+      const fp = info.slice(0, cut), name = info.slice(cut + 1);
+      if (Object.values(openDocs).includes(fp)) return null;           // è già il PSD di un altro modello
+      toast("Importo il documento aperto in Photopea…");
+      const data = await exportDoc("psd", 600000);
+      const base = (name || "Documento Photopea").replace(/\.[^.]+$/, "");
+      return { file: new File([data], base + ".psd", { type: "image/vnd.adobe.photoshop" }), fp };
+    } catch (e) {
+      return null;
+    } finally { toast(); }
+  });
+}
+
+/* ------------------------------------------- PSD aperto al momento della scelta */
+/* Come Ctrl+O: scelto il file, il PSD si apre in Photopea; la generazione lo riusa. */
+function openTemplateInPhotopea(t) {
+  return ppExclusive(async () => {
+    const f = files[t.id];
+    if (!f || session) return;
+    if (fontHandle && !fontIndex.length) {      // prima i font: finché la cartella non è attiva non apro nulla
+      toast("Riattiva l'accesso alla cartella dei font: i PSD si aprono dopo i font.", 7000);
+      return;
+    }
+    try {
+      await ensureOrAlert();
+      await syncFontsInner();
+      if (openDocs[t.id]) {
+        toast("Chiudo la versione precedente…");
+        if (await activateByFp(openDocs[t.id])) await closeDoc();
+        delete openDocs[t.id];
+      }
+      toast(`Apro ${f.name} in Photopea…`);
+      await openDoc(f.name, await f.arrayBuffer());
+      openDocs[t.id] = await docFingerprint();
+    } catch (e) {
+      if (!e.alerted) alert("Non riesco ad aprire il PSD in Photopea: " + e.message);
+    } finally { toast(); }
+  });
+}
+
+/* --------------------------------------------------- versioni del PSD */
+/* Restituisce il PSD da aprire per questa città: originale, preset oppure modifica personale. */
+async function getVariant(c, t, use, getBase) {
+  const label = files[t.id].name;
+  let missing = false;
+  if (use === "own" && c.own[t.id]) {
+    const o = c.own[t.id];
+    const b = await kvGet(`own:${c.id}:${t.id}`);
+    if (b) return { buffer: toBuf(b), hint: o.path, sel: { name: o.layer, text: "" }, extras: o.extras || {}, key: "own:" + c.id, label: label + " (modifica per " + c.name + ")" };
+    missing = true;
+  } else if (use !== "orig") {
+    const p = t.presets.find(x => x.id === use);
+    if (p) {
+      const b = await kvGet("preset:" + p.id);
+      if (b) return { buffer: toBuf(b), hint: p.path, sel: { name: p.layer, text: "" }, extras: p.extras || {}, key: "preset:" + p.id, label: label + " (preset " + p.name + ")" };
+      missing = true;
+    }
+  }
+  return { buffer: await getBase(), hint: null, sel: t.sel, extras: {}, key: "orig", label, missing };
+}
+
+/* Dove trovare un livello nel PSD aperto (originale, preset o modifica personale). */
+function locate(v, L, t) {
+  if (v.key === "orig") return { sel: L.sel, hint: null };
+  if (L === t) return { sel: v.sel, hint: v.hint };
+  const e = v.extras && v.extras[L.id];
+  return e ? { sel: { name: e.layer, text: "" }, hint: e.path } : { sel: L.sel, hint: null };
+}
+
+/* Imposta testo e font di tutti i livelli del modello per questa città. Restituisce i percorsi dei livelli. */
+const warnedFonts = new Set();
+async function applyTexts(c, t, v, cache, onlyFilled) {
+  const out = {};
+  for (const L of layersOf(t)) {
+    if (!L.sel) continue;
+    const text = textFor(c, L, t);
+    if (onlyFilled ? !isLayerFilled(c, L, t) : !text.trim()) continue;      // i livelli vuoti o invariati restano come nel PSD
+    const loc = locate(v, L, t);
+    const key = v.key + "|" + L.id;
+    if (cache[key] === undefined) cache[key] = await findTextLayer(loc.sel, loc.hint);
+    const cand = await fontCandidates(L);
+    if (L.applyFont && cand === null && !warnedFonts.has(L.id)) { warnedFonts.add(L.id); log(`⚠ ${t.name}: il font scelto non è disponibile, non verrà applicato.`, "err"); }
+    const warn = await setText(cache[key], formatText(t, text), cand || []);
+    if (warn) log("⚠ " + warn, "err");
+    out[L.id] = cache[key];
+  }
+  return out;
+}
+
+/* ------------------------------------------------- modifica con la matita */
+let running = false, editBusy = false;
+let session = null;      // { c, t, paths: { idLivello: percorso }, prev }
+
+function showEditBar(msg, ready) {
+  $("#editbar").hidden = false;
+  $("#editMsg").textContent = msg;
+  $("#editSave").disabled = !ready;
+  $("#editCancel").disabled = false;
+}
+function endEditUI(prev) {
+  $("#editbar").hidden = true;
+  document.body.classList.remove("editing");
+  setView(prev.view);
+}
+
+function askPreset() {
+  return new Promise(resolve => {
+    const dlg = $("#presetDlg");
+    $("#presetName").value = "";
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve({ save: dlg.returnValue === "yes", name: $("#presetName").value.trim() }), { once: true });
+    dlg.showModal();
+  });
+}
+
+function toggleEdit(c, t) {
+  if (session) {
+    if (session.c === c && session.t === t) finishEdit();
+    else alert("C'è già una modifica in corso: salvala o annullala prima.");
+    return;
+  }
+  startEdit(c, t);
+}
+
+/* Tenta di selezionare lo strumento Sposta (se Photopea lo permette da script). */
+async function prepareEditTools() {
+  try { await ppRun(`try { app.currentTool = "moveTool"; } catch (e) {}`, 15000, "strumento"); } catch (e) {}
+}
+
+async function startEdit(c, t) {
+  if (running || editBusy || session) return;
+  if (!files[t.id]) { alert("Scegli prima il PSD del modello «" + t.name + "»."); return; }
+  if (!t.sel) { alert("Scegli prima il livello di testo del modello «" + t.name + "»."); return; }
+  if (!layersOf(t).some(L => L.sel && textFor(c, L, t).trim())) { alert("Scrivi prima il testo per questa città."); return; }
+
+  editBusy = true;
+  const prev = { view };
+  try {
+    await ppExclusive(async () => {
+      let opened = false;
+      try {
+        toast(`Preparo ${c.name || "la città"} · ${t.name}…`);
+        await ensureOrAlert();
+        await syncFontsInner();
+        await loadSelectedLocalFonts([t]);
+        const v = await getVariant(c, t, currentUse(c, t), () => files[t.id].arrayBuffer());
+        await openDoc(v.label, v.buffer);
+        opened = true;
+        const paths = await applyTexts(c, t, v, {}, false);
+        if (!paths[t.id]) { const loc = locate(v, t, t); paths[t.id] = await findTextLayer(loc.sel, loc.hint); }
+        await prepareEditTools();
+        session = { c, t, paths, prev };
+      } catch (e) {
+        if (opened) await closeDoc();
+        throw e;
+      }
+    });
+    toast();
+    document.body.classList.add("editing");        // solo ora, a PSD caricato, si passa alla modifica
+    setView("pp");
+    showEditBar(`${c.name || "Città"} · ${t.name}`, true);
+    renderCities();
+  } catch (e) {
+    toast();
+    if (!e.alerted) alert("Non riesco ad aprire la modifica: " + e.message);
+  } finally {
+    editBusy = false;
+  }
+}
+
+async function finishEdit() {
+  if (!session || editBusy) return;
+  editBusy = true;
+  const { c, t, paths, prev } = session;
+  $("#editSave").disabled = true; $("#editCancel").disabled = true;
+  $("#editMsg").textContent = "Salvo la modifica…";
+  try {
+    const buf = await ppExclusive(async () => {
+      const names = JSON.parse(await ppRun(`
+var PS = ${JSON.stringify(paths)}, out = {};
+for (var id in PS) {
+  var P = String(PS[id]).split(","), cur = app.activeDocument.layers, L = null;
+  try {
+    for (var i = 0; i < P.length; i++) { L = cur[Number(P[i])]; if (i < P.length - 1) cur = L.layers; }
+    out[id] = (L && L.kind === LayerKind.TEXT) ? String(L.name) : "NONE";
+  } catch (e) { out[id] = "NONE"; }
+}
+RET = JSON.stringify(out);`, 30000, "controllo dei livelli"));
+      if (names[t.id] === "NONE") throw new Error("il livello di testo non c'è più: ripristinalo oppure annulla");
+      const extras = {};
+      for (const x of t.extra) if (paths[x.id] && names[x.id] && names[x.id] !== "NONE") extras[x.id] = { path: paths[x.id], layer: names[x.id] };
+      const data = await exportDoc("psd", 600000);
+      session = null;
+      endEditUI(prev);                 // si torna subito al generatore: il progetto da 1 px non si vede
+      await closeDoc();
+      c.own[t.id] = { path: paths[t.id], layer: names[t.id], extras };
+      return data.buffer;
+    });
+    await kvSet(`own:${c.id}:${t.id}`, buf);
+    c.use[t.id] = "own";
+    save();
+
+    const ans = await askPreset();
+    if (ans.save) {
+      const o = c.own[t.id];
+      const p = { id: "p" + uid(), name: ans.name || `Preset ${t.presets.length + 1}`, path: o.path, layer: o.layer, extras: o.extras || {} };
+      await kvSet("preset:" + p.id, buf);
+      t.presets.push(p);
+      try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {}
+      delete c.own[t.id];
+      c.use[t.id] = p.id;
+      save();
+    }
+    renderTemplates(); renderCities();
+  } catch (e) {
+    $("#editSave").disabled = false; $("#editCancel").disabled = false;
+    $("#editMsg").textContent = "Errore: " + e.message;
+  } finally {
+    editBusy = false;
+  }
+}
+
+/* ---------------------------------------- modifica del PSD del modello */
+/* Apre il PSD del modello nel Photopea incorporato; salvando, il file sul disco viene sostituito (stesso nome, stessa cartella). */
+function toggleTemplateEdit(t) {
+  if (session) {
+    if (session.tpl && session.t === t) finishTemplateEdit();
+    else alert("C'è già una modifica in corso: salvala o annullala prima.");
+    return;
+  }
+  startTemplateEdit(t);
+}
+
+async function startTemplateEdit(t) {
+  if (running || editBusy || session) return;
+  if (!files[t.id]) { alert("Scegli prima il PSD del modello «" + t.name + "»."); return; }
+  editBusy = true;
+  const prev = { view };
+  try {
+    await ppExclusive(async () => {
+      let opened = false;
+      try {
+        toast(`Apro ${files[t.id].name} per la modifica…`);
+        await ensureOrAlert();
+        await syncFontsInner();
+        await loadSelectedLocalFonts([t]);
+        await openDoc(files[t.id].name, await files[t.id].arrayBuffer());
+        opened = true;
+        await prepareEditTools();
+        session = { tpl: true, t, prev };
+      } catch (e) {
+        if (opened) await closeDoc();
+        throw e;
+      }
+    });
+    toast();
+    document.body.classList.add("editing");
+    setView("pp");
+    showEditBar(`Modifica PSD · ${t.name} — «Salva» sostituisce il file`, true);
+    renderTemplates();
+  } catch (e) {
+    toast();
+    if (!e.alerted) alert("Non riesco ad aprire la modifica: " + e.message);
+  } finally {
+    editBusy = false;
+  }
+}
+
+/* Maniglia del file su cui scrivere. Va chiesta subito, mentre il clic su «Salva» è ancora valido per i permessi del browser.
+   Restituisce null se il browser non sa scrivere sul disco (si scarica il file); lancia AbortError se si annulla la scelta. */
+async function pickWritableHandle(t) {
+  const h = fileHandles[t.id];
+  if (h && h.queryPermission) {
+    try {
+      if ((await h.queryPermission({ mode: "readwrite" })) === "granted" || (await h.requestPermission({ mode: "readwrite" })) === "granted") return h;
+    } catch (e) {}
+  }
+  if (window.showSaveFilePicker) {
+    return await window.showSaveFilePicker({ suggestedName: files[t.id].name, id: "psd-save", types: PSD_TYPES, ...(h ? { startIn: h } : {}) });
+  }
+  return null;
+}
+
+async function finishTemplateEdit() {
+  if (!session || !session.tpl || editBusy) return;
+  const { t, prev } = session;
+  editBusy = true;
+  $("#editSave").disabled = true; $("#editCancel").disabled = true;
+  try {
+    let handle;
+    try { handle = await pickWritableHandle(t); }
+    catch (e) {
+      if (e && e.name === "AbortError") { $("#editMsg").textContent = "Salvataggio annullato: puoi riprovare o annullare la modifica."; return; }
+      throw e;
+    }
+    $("#editMsg").textContent = "Salvo il PSD…";
+    const data = await ppExclusive(() => exportDoc("psd", 600000));
+    const name = files[t.id].name;
+    if (handle) {                                              // prima si scrive il file: se fallisce, la modifica resta aperta
+      const w = await handle.createWritable();
+      await w.write(data); await w.close();
+      fileHandles[t.id] = handle;
+    } else download(new Blob([data], { type: "image/vnd.adobe.photoshop" }), name);
+
+    session = null;
+    endEditUI(prev);
+    await ppExclusive(() => closeDoc());
+    files[t.id] = new File([data], handle ? handle.name : name, { type: "image/vnd.adobe.photoshop" });
+    toast(handle ? `${files[t.id].name} sostituito sul disco.` : `${name} scaricato: sostituiscilo a mano nella cartella (il browser non permette di scrivere sul disco).`, 6000);
+    await loadTemplateFile(t);                                 // rilegge livelli e anteprima dal PSD nuovo
+    openTemplateInPhotopea(t);                                 // e ne riapre la versione aggiornata
+  } catch (e) {
+    $("#editMsg").textContent = "Errore: " + e.message;
+  } finally {
+    if (session) { $("#editSave").disabled = false; $("#editCancel").disabled = false; }
+    editBusy = false;
+  }
+}
+
+$("#editSave").onclick = () => (session && session.tpl) ? finishTemplateEdit() : finishEdit();
+$("#editCancel").onclick = async () => {
+  if (!session || editBusy) return;
+  editBusy = true;
+  const { prev } = session;
+  session = null;
+  endEditUI(prev);                     // prima il generatore, poi si chiude il file
+  try { await ppExclusive(() => closeDoc()); } catch (e) {}
+  editBusy = false;
+  renderTemplates(); renderCities();
+};
+
+/* ------------------------------------------------------------------- ZIP */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(entries) {            // entries: [{path, data: Uint8Array}], senza compressione
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  for (const f of entries) {
+    const name = enc.encode(f.path), crc = crc32(f.data), size = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(lh.buffer), name, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    offset += 30 + name.length + size;
+  }
+  const cdSize = central.reduce((a, c) => a + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+
+/* ------------------------------------------------------------ generazione */
+window.addEventListener("error", e => log("Errore nella pagina: " + e.message, "err"));
+
+async function saveFile(ctx, folder, name, data) {
+  if (ctx.mode === "dir" || (ctx.mode === "files" && ctx.dir)) {
+    const dir = ctx.mode === "dir" ? await ctx.dir.getDirectoryHandle(folder, { create: true }) : ctx.dir;   // «solo file»: nessuna sottocartella
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(data); await w.close();
+  } else {
+    ctx.results.push({ folder, name, path: folder + "/" + name, data });
+  }
+}
+const MIME = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf" };
+
+$("#run").onclick = async () => {
+  if (session || editBusy) { alert("C'è una modifica in corso: salvala o annullala prima di generare."); return; }
+  if (running) return;
+  if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("cityExtra")) document.activeElement.blur();   // conferma ora/piazza
+  const unnamed = state.cities.filter(c => !c.name.trim() && state.templates.some(t => isFilled(c, t)));
+  if (unnamed.length) {
+    const nums = unnamed.map(c => state.cities.indexOf(c) + 1);
+    alert(nums.length === 1
+      ? `Manca il nome della città: nella riga ${nums[0]} hai scritto dei testi ma la casella «Città» è vuota.`
+      : `Manca il nome della città: nelle righe ${nums.join(", ")} hai scritto dei testi ma la casella «Città» è vuota.`);
+    const rows = $("#cities").querySelectorAll("tr");
+    unnamed.forEach((c, i) => {
+      const row = rows[state.cities.indexOf(c) + 1];
+      const inp = row && row.querySelector("input");
+      if (!inp) return;
+      inp.classList.add("bad");
+      if (!i) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
+    });
+    return;
+  }
+  const mode = $("#mode").value;
+  const ctx = { mode, results: [], dir: null };
+  if (fontHandle && !fontIndex.length &&
+      !confirm("La cartella dei font non è attiva (premi «Riattiva accesso» nel riquadro Font). Generare senza caricare i font?")) return;
+
+  const cities = state.cities.filter(c => c.name.trim());
+  const jobs = [];
+  for (const t of state.templates) for (const c of cities) if (isFilled(c, t)) jobs.push({ t, c });
+  if (!jobs.length) { alert("Non c'è niente da generare: scrivi almeno un testo diverso da quello del PSD."); return; }
+  const noFile = [...new Set(jobs.filter(j => !files[j.t.id]).map(j => j.t.name))];
+  if (noFile.length) { alert("Scegli il PSD per: " + noFile.join(", ")); return; }
+  const noSel = [...new Set(jobs.filter(j => !j.t.sel).map(j => j.t.name))];
+  if (noSel.length) { alert("Scegli il livello di testo da modificare per: " + noSel.join(", ")); return; }
+
+  try {
+    if (mode === "dir" || (mode === "files" && window.showDirectoryPicker)) ctx.dir = await window.showDirectoryPicker({ mode: "readwrite" });   // va chiamato subito dopo il clic
+  } catch (e) { return; }
+
+  running = true; $("#run").disabled = true;
+  logEl.replaceChildren();
+  $("#prog").max = jobs.length; $("#prog").value = 0;
+  let done = 0, failed = 0;
+
+  try {
+    await ppExclusive(async () => {
+      log("Controllo Photopea…");
+      await ensureOrAlert();
+      await syncFontsInner();
+      await loadSelectedLocalFonts(state.templates.filter(t => jobs.some(j => j.t === t)));
+
+      for (const t of state.templates) {
+        const list = jobs.filter(j => j.t === t);
+        if (!list.length) continue;
+        try {
+          const a4 = !!t.a4 && t.script.trim() !== "";
+          const fmt = t.a4 ? "pdf" : t.format;
+          const flatPdf = fmt === "pdf" && !a4;       // PDF: tutto rasterizzato, niente testo vettoriale
+          const fresh = a4 || flatPdf;                // dopo l'unione dei livelli il PSD va riaperto per la città successiva
+          let baseBuf = null;
+          const getBase = async () => baseBuf || (baseBuf = await files[t.id].arrayBuffer());
+          list.sort((x, y) => currentUse(x.c, t).localeCompare(currentUse(y.c, t)));     // stesse versioni del PSD di seguito
+          log(`\n${t.name}: ${list.length} grafiche (${fmt.toUpperCase()}${a4 ? ", A4" : ""}${flatPdf ? ", rasterizzato" : ""})`);
+
+          let openedKey = null;
+          const paths = {};
+          for (const { c } of list) {
+            try {
+              const v = await getVariant(c, t, currentUse(c, t), getBase);
+              if (v.missing) log(`⚠ ${c.name}: la versione salvata del PSD non c'è più, uso l'originale.`, "err");
+              if (openedKey !== v.key || fresh) {
+                if (openedKey !== null) { await closeDoc(); openedKey = null; }
+                let reused = false;
+                if (v.key === "orig" && openDocs[t.id]) {          // PSD già aperto in Photopea alla scelta del file
+                  reused = await activateByFp(openDocs[t.id]);
+                  delete openDocs[t.id];
+                }
+                if (reused) log(`Uso ${v.label} già aperto in Photopea`);
+                else { log(`Apro ${v.label}…`); await openDoc(v.label, v.buffer); }
+                openedKey = v.key;
+              }
+              await applyTexts(c, t, v, paths, true);
+              if (a4) await ppRun(t.script, 120000, "script A4");                 // l'script A4 unisce già tutti i livelli
+              else if (flatPdf) await ppRun("app.activeDocument.flatten();", 60000, "rasterizzazione");
+              log(`  esporto ${fmt.toUpperCase()}…`);
+              const data = await exportDoc(fmt === "jpg" ? "jpg:0.95" : fmt);
+              const folder = clean(c.name);
+              const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
+              const fname = `${base}-${slug(c.name)}.${fmt}`;
+              await saveFile(ctx, folder, fname, data);
+              done++; $("#prog").value = done + failed;
+              log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
+            } catch (e) {
+              failed++; $("#prog").value = done + failed;
+              log(`✗ ${c.name} / ${t.name}: ${e.message}`, "err");
+              if (openedKey !== null) { await closeDoc(); openedKey = null; }   // alla prossima città si riparte da un documento pulito
+            }
+            if (fresh && openedKey !== null) { await closeDoc(); openedKey = null; }
+          }
+          if (openedKey !== null) await closeDoc();
+        } catch (e) {
+          failed++;
+          log(`✗ ${t.name}: ${e.message}`, "err");
+        }
+      }
+    });
+
+    if (mode === "files" && !ctx.dir && ctx.results.length) {        // senza accesso alle cartelle: un download per file
+      for (const r of ctx.results) { download(new Blob([r.data], { type: MIME[r.name.split(".").pop()] || "application/octet-stream" }), r.name); await sleep(400); }
+      log(`\nScaricati ${ctx.results.length} file (se il browser chiede il permesso per più download, consentilo)`, "ok");
+    }
+    if (mode === "zipeach" && ctx.results.length) {
+      const byCity = new Map();
+      for (const r of ctx.results) { if (!byCity.has(r.folder)) byCity.set(r.folder, []); byCity.get(r.folder).push(r); }
+      for (const [folder, entries] of byCity) { download(makeZip(entries), folder + ".zip"); await sleep(500); }
+      log(`\nScaricati ${byCity.size} ZIP (se il browser chiede il permesso per più download, consentilo)`, "ok");
+    }
+    log(`\nFinito: ${done} grafiche create${failed ? `, ${failed} con errori` : ""}.`, failed ? "err" : "ok");
+  } catch (e) {
+    if (!e.alerted) log("Errore: " + e.message, "err");
+  } finally {
+    running = false; $("#run").disabled = false;
+  }
+};
+
+/* ------------------------------------------------------------ avvio */
+setView("center");
+renderTemplates();
+renderCities();
+startPhotopea();                                                   // Photopea parte subito, nascosto
+ppExclusive(async () => { try { await ensurePhotopea(false); await syncFontsInner(); } catch (e) {} });
+</script>
+</body>
+</html>
