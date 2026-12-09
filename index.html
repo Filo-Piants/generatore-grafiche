@@ -50,7 +50,7 @@
   .editbar[hidden], .toast[hidden] { display: none; }
   .toast { position: fixed; z-index: 10; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--card);
            border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
-  @media (max-width: 700px) { .floatbar { top: auto; bottom: 10px; } }
+  @media (max-width: 700px) { .floatbar { display: none; } }          /* la vista divisa non è praticabile su uno schermo piccolo */
 
   h2 { font-size: 15px; margin: 0 0 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
@@ -142,7 +142,16 @@
   .tplChips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
   .tplChip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
              color: var(--text); font-size: 13px; font-weight: 600; }
-  .cityCard { position: relative; }
+  .cityCard { position: relative; container-type: inline-size; }
+  /* scatola stretta (telefono o pannello diviso): più colonne, riquadri e caselle più compatti */
+  @container (max-width: 560px) {
+    #cities.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 8px; }
+    #cities.compact tr + tr { padding: 6px; }
+    #cities.compact .cityBox { gap: 3px; }
+    #cities.compact .cityCell { gap: 4px; }
+    #cities.compact .cityCell input { padding: 4px 6px; font-size: 14px; }
+    #cities.compact .cityCell button { padding: 4px 8px; }
+  }
   .cardEye { position: absolute; top: 10px; right: 10px; }
   .cityCell { display: flex; gap: 6px; align-items: center; }
   .cityCell input { flex: 0 0 100px; width: 100px; }
@@ -1524,6 +1533,9 @@ function setView(v) {
   $("#eye").title = v === "split" ? "Nascondi Photopea" : "Mostra Photopea";
 }
 $("#eye").onclick = () => setView(view === "center" ? "split" : "center");
+/* Se la finestra diventa stretta mentre la vista è divisa, si torna al generatore a tutta larghezza. */
+const narrowScreen = matchMedia("(max-width: 700px)");
+narrowScreen.addEventListener("change", e => { if (e.matches && view === "split") setView("center"); });
 
 /* Mostra Photopea (con un messaggio) quando serve un tuo intervento; poi ripristina la vista. */
 let viewBeforeReveal = null;
