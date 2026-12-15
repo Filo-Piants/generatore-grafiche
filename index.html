@@ -733,8 +733,11 @@ async function loadCachedFonts() {
   syncFonts();
 }
 
-/* Se una cartella di font è già nella memoria del browser, non serve sceglierla di nuovo. */
-function updatePickFonts() { $("#pickFonts").hidden = !!(fontIndex.length || fontHandle); }
+/* Se una cartella di font è già nella memoria del browser, non serve sceglierla di nuovo; lo stesso per i font di sistema già caricati. */
+function updatePickFonts() {
+  $("#pickFonts").hidden = !!(fontIndex.length || fontHandle);
+  $("#pickLocal").hidden = !window.queryLocalFonts || localFonts.length > 0;
+}
 
 function updateFontStatus(extra) {
   updatePickFonts();
