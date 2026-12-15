@@ -1,14 +1,13 @@
 <!doctype html>
 <html lang="it">
 <head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="icone/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icone/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="icone/apple-touch-icon.png">
 <link rel="manifest" href="icone/manifest.webmanifest">
 <meta name="theme-color" content="#14213D">
-
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Generatore grafiche per città</title>
 <style>
   :root {
@@ -56,18 +55,18 @@
   .editbar[hidden], .toast[hidden] { display: none; }
   .toast { position: fixed; z-index: 10; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--card);
            border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
-  @media (max-width: 700px) { .floatbar { top: auto; bottom: 10px; } }
+  @media (max-width: 700px) { .floatbar { display: none; } }          /* la vista divisa non è praticabile su uno schermo piccolo */
 
   h2 { font-size: 15px; margin: 0 0 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
-  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 10px; margin-bottom: 10px; }
-  .tpl { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr)); gap: 10px; margin-bottom: 10px; }
+  .tpl { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; container-type: inline-size; }
   /* barra del titolo come una finestra: pallini per trascinare, nome del PSD, chiusura */
   .tplBar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 10px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; }
   .tplTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
   .tplBar .tplClose { padding: 0 9px; line-height: 22px; border: 0; background: transparent; border-radius: 6px; }
   .tplBar .tplClose:hover { background: var(--accent); color: var(--accent-text); }
-  .tplBody { padding: 10px; }
+  .tplBody { padding: 10px; min-width: 0; }
   /* i riquadri non occupano tutto lo schermo: larghezza massima che cresce con il numero di modelli */
   .cards { margin: 0 auto; width: min(100%, max(900px, calc(230px + var(--n, 2) * 290px), calc(60px + var(--n, 2) * 520px), calc(var(--tw, 460px) + 80px))); }
   .aa { cursor: default; user-select: none; border: 1px solid var(--line); background: var(--field); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px;
@@ -75,7 +74,7 @@
   .aa.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   th .colFrom { display: flex; gap: 4px; align-items: center; font-weight: 400; padding: 6px 8px; }
   th .colFrom select { flex: 1; min-width: 0; padding: 2px 4px; font-size: 12px; }
-  .tplGrid { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: stretch; }
+  .tplGrid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: stretch; }
   .tplRight { display: grid; gap: 8px; align-content: start; min-width: 0; }
   .pv { position: relative; width: 180px; min-height: 230px; border: 1px solid var(--line); border-radius: 6px; background: var(--field);
         display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; }
@@ -85,9 +84,17 @@
   .runBtn { font-size: 20px; padding: 16px 52px; border-radius: 10px; }
   .exportRow select { width: auto; font-size: 15px; padding: 15px 12px; }
   .row.nowrap { flex-wrap: nowrap; }
+  select { text-overflow: ellipsis; }
+  /* riquadro stretto (telefono o pannello diviso): anteprima più piccola, menù accorciati e barra dei comandi che va a capo */
+  @container (max-width: 440px) {
+    .tplBody { padding: 8px; }
+    .tplGrid { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
+    .pv { width: 96px; min-height: 140px; }
+    .tplRight .row.nowrap { flex-wrap: wrap; }
+    .tplRight select { font-size: 12px; padding: 4px 6px; }
+  }
   .grip { cursor: grab; user-select: none; padding: 0 4px; color: var(--muted); font-size: 18px; line-height: 1; align-self: center; }
   .dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(224,58,64,.08); }
-  .colName { cursor: grab; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
   input[type=text], input:not([type]), select, textarea {
     width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line);
@@ -127,6 +134,30 @@
   #cities td:first-child { padding-top: 8px; }
   #cities th { vertical-align: top; }
   #cities { margin: 0 auto; }
+  /* vista ridotta: in alto i nomi dei modelli con i loro AA, sotto le città in una griglia che segue la larghezza disponibile */
+  #cities.compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; width: 100%; margin: 0; }
+  #cities.compact tr, #cities.compact th, #cities.compact td { display: block; }
+  #cities.compact tr:first-child { grid-column: 1 / -1; }
+  #cities.compact tr + tr { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  #cities.compact th:first-child, #cities.compact td:first-child { width: auto; padding: 0; }
+  #cities.compact tr:nth-child(n+3) td:first-child::after { display: none; }
+  #cities.compact .cityBox { width: auto; }
+  #cities.compact tr { min-width: 0; }
+  #cities.compact .cityCell input { flex: 1 1 0; width: 0; min-width: 0; }
+  .tplChips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
+  .tplChip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+             color: var(--text); font-size: 13px; font-weight: 600; }
+  .cityCard { position: relative; container-type: inline-size; }
+  /* scatola stretta (telefono o pannello diviso): più colonne, riquadri e caselle più compatti */
+  @container (max-width: 560px) {
+    #cities.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 8px; }
+    #cities.compact tr + tr { padding: 6px; }
+    #cities.compact .cityBox { gap: 3px; }
+    #cities.compact .cityCell { gap: 4px; }
+    #cities.compact .cityCell input { padding: 4px 6px; font-size: 14px; }
+    #cities.compact .cityCell button { padding: 4px 8px; }
+  }
+  .cardEye { position: absolute; top: 10px; right: 10px; }
   .cityCell { display: flex; gap: 6px; align-items: center; }
   .cityCell input { flex: 0 0 100px; width: 100px; }
   /* la larghezza del blocco è quella della riga «città + ✕»: le caselle ore e piazza arrivano fino al bordo destro della ✕ */
@@ -139,16 +170,13 @@
   .cellRow { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
   .cellRow select { flex: 1; min-width: 0; padding: 3px 4px; font-size: 12px; }
   .cellRow .lbl { font-size: 12px; color: var(--muted); }
-  .cellSame { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--muted); }
-  .cellSame select { flex: 1; min-width: 0; padding: 2px 4px; font-size: 12px; }
   details { margin-top: 8px; }
   summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   progress { width: 100%; height: 10px; }
   pre#log { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px; height: 150px;
             overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
+  body.m-center pre#log { display: none; }              /* la console si vede solo con Photopea visibile */
   .ok { color: var(--ok); } .err { color: var(--err); }
-  .warn { background: #fff3cd; color: #5c4400; border: 1px solid #e6c85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; font-size: 13px; }
-  @media (prefers-color-scheme: dark) { .warn { background: #3a3115; color: #f1d98a; border-color: #6b5a1c; } }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
   .chip { display: inline-flex; gap: 4px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 1px 3px 1px 10px; font-size: 12px; }
   .chip button { padding: 0 6px; border: 0; background: transparent; color: inherit; }
@@ -210,16 +238,19 @@
       <button id="addTpl" title="Aggiungi modelli (Ctrl+Maiusc+N)">+ Modello</button>
     </div>
 
-    <div class="card">
+    <div class="card cityCard">
       <h2>Città</h2>
+      <button class="eye cardEye" id="compact" title="Mostra tutte le colonne">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
       <div class="tblwrap"><table id="cities"></table></div>
       <div class="row" style="margin-top:6px">
         <button id="addCity" title="Nuova città (Ctrl+N)">+ Città</button>
       </div>
       <details>
         <summary>Importa da un foglio</summary>
-        <p class="muted">Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.</p>
-        <textarea id="imp" rows="3" placeholder="Città A&#9;Testo 1|seconda riga&#9;Testo 2"></textarea>
+        <p class="muted" id="impHelp"></p>
+        <textarea id="imp" rows="3"></textarea>
         <div style="margin-top:6px"><button id="doImport">Importa</button></div>
       </details>
     </div>
@@ -229,7 +260,6 @@
       <div class="exportRow">
         <button class="primary runBtn" id="run" title="Genera tutto (Ctrl+D)">Genera tutto</button>
         <select id="mode" title="Come salvare i file">
-          <option value="dir">Cartelle sul disco</option>
           <option value="zipeach">Uno ZIP per città</option>
           <option value="files">Solo i file</option>
         </select>
@@ -311,8 +341,10 @@ for (const t of allTemplates) {               // compatibilità con versioni pre
   if (t.applyManual === undefined) t.applyManual = false;
   if (t.a4) t.format = "pdf";
 }
-for (const c of state.cities) { c.texts = c.texts || {}; c.same = c.same || {}; c.use = c.use || {}; c.own = c.own || {};
-  c.ora = c.ora || ""; c.piazza = c.piazza || ""; c.applied = c.applied || {}; }
+for (const c of state.cities) {
+  c.texts = c.texts || {}; c.same = c.same || {}; c.use = c.use || {}; c.own = c.own || {};
+  c.ora = c.ora || ""; c.piazza = c.piazza || ""; c.applied = c.applied || {};
+}
 {
   for (const c of state.cities) {          // il «testo di» ora vale per l'intera colonna
     for (const k of Object.keys(c.same)) {
@@ -323,7 +355,7 @@ for (const c of state.cities) { c.texts = c.texts || {}; c.same = c.same || {}; 
   }
   const OLD = [["Bologna", "Ore 9:30\nPiazza dei Martiri"], ["Brindisi", "Piazza Crispi\nStazione ferroviaria\nore 9:00"]];   // vecchi esempi
   state.cities = state.cities.filter(c => !OLD.some(([n, tx]) => c.name === n && Object.values(c.texts).filter(v => v).every(v => v === tx)));
-  if (!state.cities.length) state.cities.push(newCity("c" + Math.random().toString(36).slice(2, 8), ""));
+  if (!state.cities.length) state.cities.push(newCity("c" + uid(), ""));
 }
 
 /* I file PSD non si possono salvare: all'avvio nessun modello ha il suo PSD, quindi nessuna scatola vuota.
@@ -353,10 +385,16 @@ function indexOfBytes(u8, pat) {
   return -1;
 }
 
-/* Il testo è in «tutto maiuscolo»? (FontCaps = 2 nella maggior parte dei caratteri) */
-function engineCaps(blk) {
+/* I dati del motore di testo di Photoshop come stringa (un byte = un carattere). */
+function engineString(blk) {
   let str = "";
   for (let i = 0; i < blk.length; i += 8192) str += String.fromCharCode.apply(null, blk.subarray(i, i + 8192));
+  return str;
+}
+
+/* Il testo è in «tutto maiuscolo»? (FontCaps = 2 nella maggior parte dei caratteri) */
+function engineCaps(blk) {
+  const str = engineString(blk);
   const j = str.indexOf("/StyleRun");
   if (j < 0) return false;
   const k = str.indexOf("/RunLengthArray", j);
@@ -372,8 +410,7 @@ function engineCaps(blk) {
 
 /* Nomi PostScript dei font elencati nei dati del testo (FontSet). */
 function fontNamesFromEngine(blk, utf16) {
-  let str = "";
-  for (let i = 0; i < blk.length; i += 8192) str += String.fromCharCode.apply(null, blk.subarray(i, i + 8192));
+  const str = engineString(blk);
   const j = str.indexOf("/FontSet");
   if (j < 0) return [];
   const end = str.indexOf("]", j);
@@ -445,11 +482,17 @@ function parseLayerRecords(dv, big, count) {
   return frames[0].reverse();
 }
 
-async function listPsdTextLayers(file) {
+/* Apre un PSD/PSB: lettura a intervalli, intestazione e dimensione dei campi di lunghezza (4 byte, 8 nel PSB). */
+async function openPsd(file) {
   const view = async (pos, len) => new DataView(await file.slice(pos, pos + len).arrayBuffer());
   const head = await view(0, 26);
   if (head.byteLength < 26 || head.getUint32(0) !== 0x38425053) throw new Error("non è un file PSD valido");
-  const big = head.getUint16(4) === 2, L = big ? 8 : 4;
+  const big = head.getUint16(4) === 2;
+  return { view, head, big, L: big ? 8 : 4 };
+}
+
+async function listPsdTextLayers(file) {
+  const { view, big, L } = await openPsd(file);
   const readLen = async pos => { const d = await view(pos, L); return big ? Number(d.getBigUint64(0)) : d.getUint32(0); };
   let pos = 26;
   pos += 4 + (await view(pos, 4)).getUint32(0);     // dati modalità colore
@@ -466,13 +509,9 @@ async function listPsdTextLayers(file) {
   }
 }
 
-
 /* Anteprima: legge l'immagine composita salvata dentro il PSD (RGB a 8 bit, raw o RLE). */
 async function psdComposite(file) {
-  const view = async (pos, len) => new DataView(await file.slice(pos, pos + len).arrayBuffer());
-  const head = await view(0, 26);
-  if (head.byteLength < 26 || head.getUint32(0) !== 0x38425053) throw new Error("non è un file PSD valido");
-  const big = head.getUint16(4) === 2, L = big ? 8 : 4;
+  const { view, head, big, L } = await openPsd(file);
   const ch = head.getUint16(12), H = head.getUint32(14), W = head.getUint32(18);
   const depth = head.getUint16(22), mode = head.getUint16(24);
   if (depth !== 8 || (mode !== 3 && mode !== 1)) throw new Error("tipo di documento non supportato");
@@ -524,12 +563,9 @@ async function psdComposite(file) {
   return { canvas: small, w: W, h: H };
 }
 
-
 /* Dimensioni in pixel e risoluzione (dpi) salvate nel PSD. */
 async function psdInfo(file) {
-  const view = async (pos, len) => new DataView(await file.slice(pos, pos + len).arrayBuffer());
-  const head = await view(0, 26);
-  if (head.byteLength < 26 || head.getUint32(0) !== 0x38425053) throw new Error("non è un file PSD valido");
+  const { view, head } = await openPsd(file);
   const H = head.getUint32(14), W = head.getUint32(18);
   let pos = 26;
   pos += 4 + (await view(pos, 4)).getUint32(0);
@@ -550,22 +586,25 @@ async function psdInfo(file) {
   return { w: W, h: H, dpi };
 }
 
-/* A5 = 148 × 210 mm (in verticale o in orizzontale), calcolato dalla risoluzione del file. */
-function isA5(info) {
-  if (!info || !info.dpi) return false;
+/* Lato corto e lato lungo del documento in millimetri, calcolati dalla risoluzione del file (null se manca). */
+function paperMm(info) {
+  if (!info || !info.dpi) return null;
   const a = info.w / info.dpi * 25.4, b = info.h / info.dpi * 25.4;
-  const s = Math.min(a, b), l = Math.max(a, b);
-  return Math.abs(s - 148) < 4 && Math.abs(l - 210) < 5;
+  return { s: Math.min(a, b), l: Math.max(a, b) };
 }
 
+/* A5 = 148 × 210 mm (in verticale o in orizzontale). */
+function isA5(info) {
+  const mm = paperMm(info);
+  return !!mm && Math.abs(mm.s - 148) < 4 && Math.abs(mm.l - 210) < 5;
+}
 
 /* A3 (297 × 420 mm) o 50 × 70 cm: formato di stampa grande, si esporta in PDF. */
 function isBigPaper(info) {
-  if (!info || !info.dpi) return false;
-  const a = info.w / info.dpi * 25.4, b = info.h / info.dpi * 25.4;
-  const s = Math.min(a, b), l = Math.max(a, b);
-  return (Math.abs(s - 297) < 6 && Math.abs(l - 420) < 6) || (Math.abs(s - 500) < 8 && Math.abs(l - 700) < 8);
+  const mm = paperMm(info);
+  return !!mm && ((Math.abs(mm.s - 297) < 6 && Math.abs(mm.l - 420) < 6) || (Math.abs(mm.s - 500) < 8 && Math.abs(mm.l - 700) < 8));
 }
+
 /* ------------------------------------------------------------------ font */
 let fontIndex = [];            // dalla cartella: [{ id, name, source:"folder", getFile, ps, full, family, style }]
 let localFonts = [];           // installati sul computer (stessa forma, source:"local")
@@ -694,7 +733,11 @@ async function loadCachedFonts() {
   syncFonts();
 }
 
+/* Se una cartella di font è già nella memoria del browser, non serve sceglierla di nuovo. */
+function updatePickFonts() { $("#pickFonts").hidden = !!(fontIndex.length || fontHandle); }
+
 function updateFontStatus(extra) {
+  updatePickFonts();
   const parts = [];
   if (fontIndex.length) parts.push(`${fontIndex.length} font in cartella (${fontIndex.filter(f => loadedFonts.has(f.id)).length} su Photopea)`);
   if (localFonts.length) parts.push(`${localFonts.length} installati`);
@@ -740,6 +783,7 @@ async function useFontHandle(handle, ask) {
 $("#pickFonts").onclick = async () => {
   if (window.showDirectoryPicker) {
     try { fontHandle = await window.showDirectoryPicker({ id: "fonts", mode: "read" }); } catch (e) { return; }
+    updatePickFonts();
     try { await kvSet("fontDir", fontHandle); } catch (e) { $("#fontStatus").textContent = "⚠ non riesco a ricordare la cartella: " + e.message; }
     await useFontHandle(fontHandle, true);
   } else $("#fontInput").click();
@@ -773,23 +817,29 @@ $("#pickLocal").onclick = async () => {
 /* Se i font di sistema sono disponibili, la cartella resta possibile ma è raccolta sotto «Cartella font». */
 if (!window.queryLocalFonts) { $("#pickLocal").hidden = true; $("#folderBox").open = true; }
 
-/* Al primo clic nella pagina riattiva da solo la cartella (o i font di sistema) usati l'ultima volta:
-   con «Consenti a ogni visita» nel messaggio del browser, dopo la prima volta non serve più nemmeno questo. */
+/* Alla prima interazione con la pagina (clic o tasto: il browser chiede il permesso solo dopo un gesto) riattiva la cartella
+   usata l'ultima volta oppure carica i font di sistema. I font di sistema si chiedono da soli alla prima visita e poi ogni volta
+   che erano già stati caricati; con «Consenti a ogni visita» nel messaggio del browser non serve più nemmeno il gesto. */
 const reactivateOnClick = e => {
+  if (e.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "Escape"].includes(e.key)) return;   // da soli non contano come gesto
   if (e.target.closest && e.target.closest("#pickFonts, #regrantFonts, #pickLocal")) return;
+  const stop = () => { document.removeEventListener("pointerdown", reactivateOnClick, true); document.removeEventListener("keydown", reactivateOnClick, true); };
   if (fontHandle && !fontIndex.length) {
-    document.removeEventListener("pointerdown", reactivateOnClick, true);
+    stop();
     useFontHandle(fontHandle, true).catch(() => {});
-  } else if (window.queryLocalFonts && !localFonts.length && !fontHandle && localStorage.getItem("grafiche-local-fonts")) {
-    document.removeEventListener("pointerdown", reactivateOnClick, true);
+  } else if (window.queryLocalFonts && !localFonts.length && !fontHandle
+             && (localStorage.getItem("grafiche-local-fonts") || !localStorage.getItem("grafiche-local-asked"))) {
+    stop();
+    try { localStorage.setItem("grafiche-local-asked", "1"); } catch (e) {}            // la richiesta della prima visita si fa una volta sola
     loadLocalFonts().catch(() => {});
   }
 };
 document.addEventListener("pointerdown", reactivateOnClick, true);
+document.addEventListener("keydown", reactivateOnClick, true);
 
 (async () => {          // ripristina quanto scelto in precedenza
   try { await loadCachedFonts(); } catch (e) {}                 // font già salvati nel browser: pronti subito, senza permessi
-  try { const hd = await kvGet("fontDir"); if (hd) { fontHandle = hd; await useFontHandle(hd, false); } } catch (e) {}   // se il permesso c'è, aggiorna dalla cartella
+  try { const hd = await kvGet("fontDir"); if (hd) { fontHandle = hd; updatePickFonts(); await useFontHandle(hd, false); } } catch (e) {}   // se il permesso c'è, aggiorna dalla cartella
   try {
     if (window.queryLocalFonts && navigator.permissions) {
       const st = await navigator.permissions.query({ name: "local-fonts" });
@@ -1120,7 +1170,8 @@ function closeTemplateDoc(t) {
   });
 }
 function removeTemplate(t) {
-  state.templates = state.templates.filter(x => x !== t); delete files[t.id]; delete fileHandles[t.id];
+  state.templates = state.templates.filter(x => x !== t);
+  delete files[t.id]; delete fileHandles[t.id];
   for (const L of layersOf(t)) delete fontRefresh[L.id];
   for (const o of state.templates) if (o.textFrom === t.id) o.textFrom = "";
   closeTemplateDoc(t);
@@ -1158,11 +1209,11 @@ function renderTemplates() {
       fillLayerBox(x, t, lb); fillFontBox(x, t, fb);
       return h("div", { class: "extraLayer" },
         h("div", { class: "extraHead" }, h("span", {}, "Livello aggiuntivo"),
-          h("button", { class: "small", title: "Rimuovi questo livello", onclick: () => removeExtraLayer(t, x) }, "✕")),
+          h("button", { title: "Rimuovi questo livello", onclick: () => removeExtraLayer(t, x) }, "✕")),
         h("div", {}, h("label", {}, "Livello di testo"), lb),
         h("div", {}, h("label", {}, "Font"), fb));
     });
-    const addLayer = h("button", { class: "addLayer small", title: "Aggiungi un altro livello di testo da modificare, con il suo font", onclick: () => {
+    const addLayer = h("button", { class: "addLayer", title: "Aggiungi un altro livello di testo da modificare, con il suo font", onclick: () => {
       const x = { id: "x" + uid(), sel: null, applyFont: "", applyManual: false };
       t.extra.push(x);
       autoPickExtra(t, x);                                   // sceglie da solo il livello con «ore», «piazza»… non ancora usato
@@ -1218,8 +1269,7 @@ function isLayerFilled(c, L, t) {
 }
 function isFilled(c, t) { return layersOf(t).some(L => L.sel && isLayerFilled(c, L, t)); }
 function formatText(t, text) {
-  const s = text.trim().replace(/\r?\n/g, "\r");
-  return s;
+  return text.trim().replace(/\r?\n/g, "\r");
 }
 function layerTitle(L, t) {
   const it = selectedItem(L, t);
@@ -1253,14 +1303,32 @@ function aaBadge(L, t) {
     title: layerTitle(L, t) + (on ? ": il livello è in tutto maiuscolo nel PSD" : ": il testo può essere minuscolo") }, "AA");
 }
 
+/* Vista ridotta delle città: in alto i nomi dei modelli con i loro AA, sotto solo città, ore, piazza e ✕. */
+let compact = true;
+const IMPORT_HELP = {
+  compact: ["Tre colonne separate da tabulazione, come quando copi da Google Fogli: città, ore, piazza.", "Milano\t18:30\tPiazza Duomo"],
+  full: ["Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.", "Città A\tTesto 1|seconda riga\tTesto 2"],
+};
+function updateImportHelp() {
+  const [help, example] = IMPORT_HELP[compact ? "compact" : "full"];
+  $("#impHelp").textContent = help;
+  $("#imp").placeholder = example;
+}
+$("#compact").onclick = () => {
+  compact = !compact;
+  $("#compact").title = compact ? "Mostra tutte le colonne" : "Mostra solo i nomi dei modelli e le città";
+  renderCities();
+};
+
 function renderCities() {
   document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
   const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
   const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
-  $("#cities").style.width = tableW + "px";
+  $("#cities").classList.toggle("compact", compact);
+  updateImportHelp();
+  $("#cities").style.width = compact ? "" : tableW + "px";
   document.documentElement.style.setProperty("--tw", tableW + "px");
-  /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città.
-     AA è solo un'indicazione: acceso = il livello è in tutto maiuscolo nel PSD (non si può scrivere in minuscolo). */
+  /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
   const headCell = t => {
     const dependents = state.templates.some(o => o.textFrom === t.id);
     const aa = layersOf(t).length === 1 ? aaBadge(t, t) : null;     // con più livelli gli AA stanno sopra le singole caselle
@@ -1282,11 +1350,14 @@ function renderCities() {
     wireReorder(bar, th, t, th);
     return th;
   };
-  const head = h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
+  const chips = () => h("th", {}, h("div", { class: "tplChips" }, state.templates.map(t =>
+    h("span", { class: "tplChip" }, t.name || "(senza nome)",
+      layersOf(t).length === 1 ? aaBadge(t, t) : layersOf(t).map(L => aaBadge(L, t))))));
+  const head = compact ? h("tr", {}, chips()) : h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
   const rows = state.cities.map(c => {
     const refs = {};
     cityRefs[c.id] = refs;
-    const cells = state.templates.map(t => {
+    const cells = (compact ? [] : state.templates).map(t => {
       const layers = layersOf(t);
       const tas = layers.map((L, i) => {
         const sl = t.textFrom ? sourceLayer(t, L) : null;
@@ -1327,11 +1398,7 @@ function renderCities() {
     return h("tr", {},
       h("td", {}, h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
         h("input", { value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
-        h("button", { title: "Rimuovi città", onclick: async () => {
-          state.cities = state.cities.filter(x => x !== c); save();
-          for (const t of state.templates) { try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {} }
-          renderCities();
-        } }, "✕")),
+        h("button", { title: "Rimuovi città (Alt+W)", onclick: () => removeCity(c) }, "✕")),
         h("input", { class: "cityExtra", value: c.ora || "", placeholder: "Ore",
           title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
           oninput: e => { c.ora = e.target.value; save(); }, onchange: () => applyCityField(c, "ora") }),
@@ -1387,6 +1454,22 @@ $("#addTpl").onclick = async () => {
   input.addEventListener("cancel", grabFallback);
   input.click();
 };
+async function removeCity(c) {
+  state.cities = state.cities.filter(x => x !== c); save();
+  for (const t of state.templates) { try { await kvDelete(`own:${c.id}:${t.id}`); } catch (e) {} }
+  renderCities();
+}
+
+/* Alt+W: elimina la città in cui si sta scrivendo e porta il cursore sulla città vicina. */
+async function removeCityOfRow(row) {
+  const i = [...$("#cities").querySelectorAll("tr")].indexOf(row) - 1;      // la prima riga è l'intestazione
+  if (!state.cities[i]) return;
+  await removeCity(state.cities[i]);
+  const next = $("#cities").querySelectorAll("tr")[Math.min(i, state.cities.length - 1) + 1];
+  const inp = next && next.querySelector("input");
+  if (inp) inp.focus();
+}
+
 function addCityAndFocus() {
   state.cities.push(newCity("c" + uid(), "")); fillDefaults(); save(); renderCities();
   const rows = $("#cities").querySelectorAll("tr"), inp = rows[rows.length - 1].querySelector("input");
@@ -1396,9 +1479,14 @@ $("#addCity").onclick = addCityAndFocus;
 
 /* Scorciatoie: Ctrl+N nuova città, Ctrl+Maiusc+N «+ Modello», Ctrl+D «Genera tutto». Ctrl+N e Ctrl+Maiusc+N sono riservate
    dal browser (nuova finestra / navigazione in incognito) e in una scheda normale potrebbero non arrivare alla pagina:
-   per questo funzionano anche con Alt al posto di Ctrl (Alt+N, Alt+Maiusc+N, Alt+D). */
+   per questo funzionano anche con Alt al posto di Ctrl (Alt+N, Alt+Maiusc+N, Alt+D). Alt+W elimina la città in cui si scrive. */
 document.addEventListener("keydown", e => {
   if (e.repeat || document.querySelector("dialog[open]")) return;
+  if (e.code === "KeyW" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const row = document.activeElement && document.activeElement.closest && document.activeElement.closest("#cities tr");
+    if (row && row !== $("#cities").querySelector("tr")) { e.preventDefault(); removeCityOfRow(row); }
+    return;
+  }
   const mod = (e.ctrlKey || e.metaKey) !== e.altKey && (e.ctrlKey || e.metaKey || e.altKey);   // Ctrl (o Cmd) oppure Alt, non insieme
   if (!mod) return;
   let act = null;
@@ -1409,9 +1497,18 @@ document.addEventListener("keydown", e => {
   if (act === "city") addCityAndFocus(); else if (act === "tpl") $("#addTpl").click(); else $("#run").click();
 }, true);
 $("#doImport").onclick = () => {
-  const lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
+  let lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
+  if (compact && lines.length && /^(citt[àa]|city|comune)$/i.test(lines[0].split("\t")[0].trim())) lines = lines.slice(1);   // riga di intestazione del foglio
+  if (!lines.length) return;
+  state.cities = state.cities.filter(c => c.name.trim() || c.ora || c.piazza);                  // via le caselle rimaste vuote
   for (const line of lines) {
     const cols = line.split("\t");
+    if (compact) {                                         // città, ore, piazza
+      const c = newCity("c" + uid(), (cols[0] || "").trim());
+      c.ora = (cols[1] || "").trim(); c.piazza = (cols[2] || "").trim();
+      state.cities.push(c);
+      continue;
+    }
     const texts = {};
     state.templates.forEach((t, i) => {
       const txt = (cols[i + 1] || "").split(/\s*\|\s*/).join("\n").trim();
@@ -1423,11 +1520,7 @@ $("#doImport").onclick = () => {
   $("#imp").value = ""; save(); renderCities();
 };
 
-if (!window.showDirectoryPicker) {
-  const o = $("#mode option[value=dir]"); o.disabled = true; o.textContent = "Cartelle sul disco (solo Chrome / Edge)";
-  $("#mode").value = "zipeach";
-}
-const setMode = v => { const o = $(`#mode option[value=${v}]`); if (o && !o.disabled) $("#mode").value = v; };
+const setMode = v => { $("#mode").value = v; };
 const getMode = () => $("#mode").value;
 /* Con una sola città o un solo modello si esporta direttamente solo i file (senza cartelle né ZIP).
    Succede quando la situazione cambia; se poi scegli tu un'altra modalità, resta la tua scelta. */
@@ -1468,6 +1561,9 @@ function setView(v) {
   $("#eye").title = v === "split" ? "Nascondi Photopea" : "Mostra Photopea";
 }
 $("#eye").onclick = () => setView(view === "center" ? "split" : "center");
+/* Se la finestra diventa stretta mentre la vista è divisa, si torna al generatore a tutta larghezza. */
+const narrowScreen = matchMedia("(max-width: 700px)");
+narrowScreen.addEventListener("change", e => { if (e.matches && view === "split") setView("center"); });
 
 /* Mostra Photopea (con un messaggio) quando serve un tuo intervento; poi ripristina la vista. */
 let viewBeforeReveal = null;
@@ -1512,13 +1608,12 @@ function setSplit(px) {
     const shield = document.createElement("div");           // evita che l'iframe di Photopea catturi il mouse
     shield.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;cursor:col-resize";
     document.body.append(shield);
-    $("#divider").classList.add("dragging");
-    const end = () => { shield.remove(); $("#divider").classList.remove("dragging"); };
+    divider.classList.add("dragging");
+    const end = () => { shield.remove(); divider.classList.remove("dragging"); };
     shield.addEventListener("pointermove", ev => setSplit(ev.clientX));
     shield.addEventListener("pointerup", end);
     shield.addEventListener("pointercancel", end);
   });
-
 }
 
 /* ------------------------------------------------------ ponte con Photopea */
@@ -1849,7 +1944,6 @@ function openTemplateInPhotopea(t) {
     } finally { toast(); }
   });
 }
-
 
 /* --------------------------------------------------- versioni del PSD */
 /* Restituisce il PSD da aprire per questa città: originale, preset oppure modifica personale. */
@@ -2187,18 +2281,12 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
 
-
 /* ------------------------------------------------------------ generazione */
 window.addEventListener("error", e => log("Errore nella pagina: " + e.message, "err"));
 
-async function save_file(ctx, folder, name, data) {
-  if (ctx.mode === "dir" || (ctx.mode === "files" && ctx.dir)) {
-    const dir = ctx.mode === "dir" ? await ctx.dir.getDirectoryHandle(folder, { create: true }) : ctx.dir;   // «solo file»: nessuna sottocartella
-    const fh = await dir.getFileHandle(name, { create: true });
-    const w = await fh.createWritable(); await w.write(data); await w.close();
-  } else {
-    ctx.results.push({ folder, name, path: folder + "/" + name, data });
-  }
+/* Le grafiche si raccolgono in memoria: alla fine si scaricano come file singoli o come ZIP per città. */
+function saveFile(ctx, folder, name, data) {
+  ctx.results.push({ folder, name, path: folder + "/" + name, data });
 }
 const MIME = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf" };
 
@@ -2213,11 +2301,17 @@ $("#run").onclick = async () => {
       ? `Manca il nome della città: nella riga ${nums[0]} hai scritto dei testi ma la casella «Città» è vuota.`
       : `Manca il nome della città: nelle righe ${nums.join(", ")} hai scritto dei testi ma la casella «Città» è vuota.`);
     const rows = $("#cities").querySelectorAll("tr");
-    unnamed.forEach((c, i) => { const inp = rows[state.cities.indexOf(c) + 1] && rows[state.cities.indexOf(c) + 1].querySelector("input"); if (inp) { inp.classList.add("bad"); if (!i) { inp.focus(); inp.scrollIntoView({ block: "center" }); } } });
+    unnamed.forEach((c, i) => {
+      const row = rows[state.cities.indexOf(c) + 1];
+      const inp = row && row.querySelector("input");
+      if (!inp) return;
+      inp.classList.add("bad");
+      if (!i) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
+    });
     return;
   }
   const mode = $("#mode").value;
-  const ctx = { mode, results: [], dir: null };
+  const ctx = { results: [] };
   if (fontHandle && !fontIndex.length &&
       !confirm("La cartella dei font non è attiva (premi «Riattiva accesso» nel riquadro Font). Generare senza caricare i font?")) return;
 
@@ -2229,10 +2323,6 @@ $("#run").onclick = async () => {
   if (noFile.length) { alert("Scegli il PSD per: " + noFile.join(", ")); return; }
   const noSel = [...new Set(jobs.filter(j => !j.t.sel).map(j => j.t.name))];
   if (noSel.length) { alert("Scegli il livello di testo da modificare per: " + noSel.join(", ")); return; }
-
-  try {
-    if (mode === "dir" || (mode === "files" && window.showDirectoryPicker)) ctx.dir = await window.showDirectoryPicker({ mode: "readwrite" });   // va chiamato subito dopo il clic
-  } catch (e) { return; }
 
   running = true; $("#run").disabled = true;
   logEl.replaceChildren();
@@ -2283,8 +2373,8 @@ $("#run").onclick = async () => {
               const data = await exportDoc(fmt === "jpg" ? "jpg:0.95" : fmt);
               const folder = clean(c.name);
               const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
-              const fname = `${base}-${slug(c.name)}.${fmt}`;
-              await save_file(ctx, folder, fname, data);
+              const fname = `${base}-${slug(c.name)}.${fmt}`.toLowerCase();
+              saveFile(ctx, folder, fname, data);
               done++; $("#prog").value = done + failed;
               log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
             } catch (e) {
@@ -2302,7 +2392,7 @@ $("#run").onclick = async () => {
       }
     });
 
-    if (mode === "files" && !ctx.dir && ctx.results.length) {        // senza accesso alle cartelle: un download per file
+    if (mode === "files" && ctx.results.length) {                    // un download per file
       for (const r of ctx.results) { download(new Blob([r.data], { type: MIME[r.name.split(".").pop()] || "application/octet-stream" }), r.name); await sleep(400); }
       log(`\nScaricati ${ctx.results.length} file (se il browser chiede il permesso per più download, consentilo)`, "ok");
     }
