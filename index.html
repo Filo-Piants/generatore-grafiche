@@ -7,7 +7,7 @@
 <link rel="icon" href="icone/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="icone/apple-touch-icon.png">
 <link rel="manifest" href="icone/manifest.webmanifest">
-<meta name="theme-color" content="#14213D">
+<meta name="theme-color" content="#FFC400">
 <title>Generatore grafiche per città</title>
 <style>
   :root {
@@ -175,7 +175,8 @@
   progress { width: 100%; height: 10px; }
   pre#log { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px; height: 150px;
             overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
-  body.m-center pre#log { display: none; }              /* la console si vede solo con Photopea visibile */
+  body.m-center pre#log { display: none; }              /* la console si vede solo con Photopea visibile… */
+  body.m-center pre#log.issues { display: block; }      /* …o quando ci sono errori e avvisi da leggere */
   .ok { color: var(--ok); } .err { color: var(--err); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
   .chip { display: inline-flex; gap: 4px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 1px 3px 1px 10px; font-size: 12px; }
@@ -1444,9 +1445,10 @@ async function addTemplatesFromFiles(list, fps = [], handles = []) {
   created.sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9));
   state.templates.push(...created);
   save(); renderTemplates(); renderCities();
-  await Promise.all(created.map(t => loadTemplateFile(t)));
+  const reading = Promise.all(created.map(t => loadTemplateFile(t)));         // livelli e anteprima, in parallelo
+  for (const t of created) if (!openDocs[t.id]) openTemplateInPhotopea(t);     // il PSD va subito in Photopea (uno dopo l'altro), senza aspettare la lettura
+  await reading;
   renderCities();
-  for (const t of created) if (!openDocs[t.id]) openTemplateInPhotopea(t);     // come Ctrl+O, uno dopo l'altro
 }
 const PSD_TYPES = [{ description: "Photoshop", accept: { "image/vnd.adobe.photoshop": [".psd", ".psb"] } }];
 async function grabFallback() {                                // finestra annullata: provo con il documento aperto a mano in Photopea
@@ -1553,6 +1555,7 @@ const logEl = $("#log");
 function log(msg, cls) {
   const line = document.createElement("div");
   if (cls) line.className = cls;
+  if (cls === "err") logEl.classList.add("issues");
   line.textContent = msg;
   logEl.append(line);
   logEl.scrollTop = logEl.scrollHeight;
@@ -1726,6 +1729,14 @@ async function ensurePhotopea(reveal = true) {
     throw new Error("Photopea non risponde");
   } catch (e) { toast(); throw e; }
 }
+/* Come ensurePhotopea(false), ma senza arrendersi al primo insuccesso: Photopea sul telefono può metterci a lungo ad avviarsi
+   e le operazioni in background (font, PSD appena scelto) devono aspettarlo invece di rimandare tutto all'avvio della generazione. */
+async function ensureQuiet(tries = 4) {
+  for (let i = 1; ; i++) {
+    try { await ensurePhotopea(false); return; }
+    catch (e) { if (i >= tries) throw e; dummyTried = false; await sleep(2000); }
+  }
+}
 async function ensureOrAlert() {
   try { await ensurePhotopea(true); }
   catch (e) {
@@ -1821,7 +1832,7 @@ async function syncFontsInner() {
 function syncFonts() {
   return ppExclusive(async () => {
     if (session || !fontIndex.length) return;
-    try { await ensurePhotopea(false); } catch (e) { return; }
+    try { await ensureQuiet(); } catch (e) { return; }
     await syncFontsInner();
   });
 }
@@ -1881,6 +1892,14 @@ if (!RET) {
       : "Non trovo il livello di testo: sceglilo dal menu del modello.");
   }
   return r;
+}
+
+/* Il testo che il livello ha davvero in Photopea. */
+async function readText(path) {
+  return ppRun(`
+var P = [${path}], cur = app.activeDocument.layers, L = null;
+for (var i = 0; i < P.length; i++) { L = cur[P[i]]; if (i < P.length - 1) cur = L.layers; }
+RET = String(L.textItem.contents);`, 30000, "verifica del testo");
 }
 
 /* Imposta il testo e, se richiesto, il font. Restituisce "" oppure "WARN …". */
@@ -1943,7 +1962,7 @@ function openTemplateInPhotopea(t) {
       return;
     }
     try {
-      await ensureOrAlert();
+      try { await ensureQuiet(3); } catch (e) { await ensureOrAlert(); }     // prima si aspetta Photopea, solo se non parte si avvisa
       await syncFontsInner();
       if (openDocs[t.id]) {
         toast("Chiudo la versione precedente…");
@@ -2003,6 +2022,19 @@ async function applyTexts(c, t, v, cache, onlyFilled) {
     if (L.applyFont && cand === null && !warnedFonts.has(L.id)) { warnedFonts.add(L.id); log(`⚠ ${t.name}: il font scelto non è disponibile, non verrà applicato.`, "err"); }
     const warn = await setText(cache[key], formatText(t, text), cand || []);
     if (warn) log("⚠ " + warn, "err");
+    /* Controllo: il testo dev'essere davvero quello richiesto. Se non lo è si riprova una volta; se il livello è rimasto quello
+       del PSD si interrompe (meglio un errore visibile che una grafica esportata senza le modifiche). */
+    const want = normText(formatText(t, text)), same = (a, b) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+    let got = normText(await readText(cache[key]));
+    if (!same(got, want)) {
+      log(`⚠ ${c.name}: il testo non risulta applicato, riprovo…`, "err");
+      await setText(cache[key], formatText(t, text), cand || []);
+      got = normText(await readText(cache[key]));
+      if (!same(got, want)) {
+        if (loc.sel && loc.sel.text && same(got, normText(loc.sel.text))) throw new Error("il testo non è stato applicato in Photopea (il livello è rimasto quello del PSD)");
+        log(`⚠ ${c.name}: il testo letto da Photopea è diverso da quello richiesto.`, "err");
+      }
+    }
     out[L.id] = cache[key];
   }
   return out;
@@ -2339,7 +2371,7 @@ $("#run").onclick = async () => {
   if (noSel.length) { alert("Scegli il livello di testo da modificare per: " + noSel.join(", ")); return; }
 
   running = true; $("#run").disabled = true;
-  logEl.replaceChildren();
+  logEl.replaceChildren(); logEl.classList.remove("issues");
   $("#prog").max = jobs.length; $("#prog").value = 0;
   let done = 0, failed = 0;
 
@@ -2429,7 +2461,7 @@ setView("center");
 renderTemplates();
 renderCities();
 startPhotopea();                                                   // Photopea parte subito, nascosto
-ppExclusive(async () => { try { await ensurePhotopea(false); await syncFontsInner(); } catch (e) {} });
+ppExclusive(async () => { try { await ensureQuiet(); await syncFontsInner(); } catch (e) {} });
 </script>
 </body>
 </html>
