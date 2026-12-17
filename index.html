@@ -611,6 +611,7 @@ let fontIndex = [];            // dalla cartella: [{ id, name, source:"folder", 
 let localFontsNeedHelp = false;   // i font di sistema non si sono caricati da soli: serve l'autorizzazione dell'utente (pulsante)
 let localFonts = [];           // installati sul computer (stessa forma, source:"local")
 let fontHandle = null;
+let folderCheckPending = false;   // la cartella scelta non è stata riletta all'avvio perché serve il permesso: si fa al primo gesto
 let fontLoadDeclined = false;
 const loadedFonts = new Set(); // id dei font già inviati a Photopea
 const FONT_RE = /\.(ttf|otf|woff2?)$/i;
@@ -738,7 +739,11 @@ async function loadCachedFonts() {
 /* Se una cartella di font è già nella memoria del browser, non serve sceglierla di nuovo. Il pulsante «Font di sistema» si vede
    solo se il browser li può leggere ma non è riuscito a caricarli da solo, perché manca l'autorizzazione. */
 function updatePickFonts() {
+  const haveFonts = !!(fontIndex.length || fontHandle || localFonts.length);
   $("#pickFonts").hidden = !!(fontIndex.length || fontHandle);
+  /* Con i font già caricati (installati o dalla cartella scelta) il riquadro «Cartella font» sparisce del tutto,
+     a meno che non ci sia da premere «Riattiva accesso» / «Aggiorna dalla cartella». */
+  $("#folderBox").hidden = haveFonts && $("#regrantFonts").hidden;
   $("#pickLocal").hidden = !window.queryLocalFonts || localFonts.length > 0 || !localFontsNeedHelp;   // il pulsante compare solo se serve l'autorizzazione
 }
 
@@ -771,15 +776,19 @@ async function useFontHandle(handle, ask) {
   let perm = await handle.queryPermission(opts);
   if (perm !== "granted" && ask) perm = await handle.requestPermission(opts);
   if (perm !== "granted") {
+    folderCheckPending = true;
     $("#regrantFonts").hidden = false;
     $("#regrantFonts").textContent = fontIndex.length ? "Aggiorna dalla cartella" : "Riattiva accesso";
+    updatePickFonts();
     if (!fontIndex.length) {                                 // senza copia nel browser serve il permesso
       $("#folderBox").open = true;
       $("#fontStatus").textContent = `Cartella «${handle.name}»: serve il permesso di lettura.`;
     }
     return false;
   }
+  folderCheckPending = false;
   $("#regrantFonts").hidden = true;
+  updatePickFonts();
   $("#folderBox").open = true;
   $("#fontStatus").textContent = "Scansione dei font…";
   setFontIndex(await scanFontDir(handle));
@@ -830,7 +839,7 @@ const reactivateOnClick = e => {
   if (e.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "Escape"].includes(e.key)) return;   // da soli non contano come gesto
   if (e.target.closest && e.target.closest("#pickFonts, #regrantFonts, #pickLocal")) return;
   const stop = () => { document.removeEventListener("pointerdown", reactivateOnClick, true); document.removeEventListener("keydown", reactivateOnClick, true); };
-  if (fontHandle && !fontIndex.length) {
+  if (fontHandle && (!fontIndex.length || folderCheckPending)) {      // cartella scelta: si rilegge per trovare font aggiunti da poco
     stop();
     useFontHandle(fontHandle, true).catch(() => {});
   } else if (window.queryLocalFonts && !localFonts.length && !fontHandle
