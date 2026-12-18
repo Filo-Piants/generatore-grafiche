@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova collegamento foglio Google</title>
+<link rel="icon" href="icone/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #f6f6f8; --card: #fff; --text: #14141a; --muted: #666; --line: #dcdce2; --field: #fff;
+          --ok: #0a7d33; --err: #c62828; --warn: #9a5b00; --accent: #FFC400; --hl: #fff3cd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16161a; --card: #202026; --text: #ececf1; --muted: #a0a0aa; --line: #3a3a44; --field: #18181d;
+            --ok: #4ade80; --err: #ff7b7b; --warn: #fbbf24; --hl: #3a3115; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 16px; margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text] { flex: 1 1 260px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); font: inherit; }
+  input#gid { flex: 0 0 120px; }
+  button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #14141a; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid currentColor; }
+  .ok { color: var(--ok); } .err { color: var(--err); } .warn { color: var(--warn); }
+  .head { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 6px; }
+  .scroll { overflow-x: auto; margin-top: 8px; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; white-space: nowrap; }
+  th { background: var(--bg); }
+  tr.inc td { background: var(--hl); }
+  ul { margin: 4px 0 0; padding-left: 20px; font-size: 14px; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #14141a; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Prova collegamento foglio Google</h1>
+    <p class="muted" id="where"></p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input type="text" id="link" placeholder="Incolla il link del foglio (quello della barra degli indirizzi)" autocomplete="off" spellcheck="false">
+      <input type="text" id="gid" placeholder="scheda (gid)" autocomplete="off" inputmode="numeric" title="Facoltativo: numero della scheda. Se vuoto si usa quello del link, altrimenti la prima scheda.">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="go">Leggi il foglio</button>
+      <label><input type="checkbox" id="auto"> Rileggi ogni 10 secondi</label>
+      <button id="forget" title="Toglie il link salvato in questo browser">Dimentica il link</button>
+      <button id="copy" disabled>Copia il risultato</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0">Il foglio deve essere condiviso con «Chiunque abbia il link». Il link viene salvato solo in questo browser.
+      Per provare quanto è veloce l’aggiornamento: attiva «Rileggi ogni 10 secondi», cambia una cella nel foglio e guarda dopo quanto compare qui.</p>
+  </div>
+
+  <div id="out" style="display:grid;gap:14px"></div>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else n.setAttribute(k, v); }
+  n.append(...kids.flat().filter(x => x != null && x !== false));
+  return n;
+};
+const STORE = "prova-foglio-link";
+const FETCH_TIMEOUT = 20000;
+
+/* ---------------------------------------------------------------- link */
+const gidOf = raw => (raw.match(/[#&?]gid=(\d+)/) || [])[1] || "";
+
+function parseLink(raw, gidOverride) {
+  raw = raw.trim();
+  const gid = (gidOverride || "").trim() || gidOf(raw);
+  let m = raw.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/e\/([\w-]+)/);
+  if (m) return { kind: "pub", id: m[1], gid };
+  m = raw.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)/);
+  if (m) return { kind: "share", id: m[1], gid };
+  if (/^[\w-]{25,}$/.test(raw)) return { kind: "share", id: raw, gid };
+  return null;
+}
+
+function methodsFor(link) {
+  const g = link.gid;
+  if (link.kind === "pub") {
+    return [{ key: "pub", label: "Pubblicato sul web (CSV)",
+              url: `https://docs.google.com/spreadsheets/d/e/${link.id}/pub?output=csv${g ? `&gid=${g}&single=true` : ""}` }];
+  }
+  return [
+    { key: "gviz", label: "Metodo gviz (CSV)", url: `https://docs.google.com/spreadsheets/d/${link.id}/gviz/tq?tqx=out:csv${g ? `&gid=${g}` : ""}` },
+    { key: "export", label: "Metodo export (CSV)", url: `https://docs.google.com/spreadsheets/d/${link.id}/export?format=csv${g ? `&gid=${g}` : ""}` },
+  ];
+}
+
+/* ---------------------------------------------------------------- lettura */
+async function fetchOne(m) {
+  const t0 = performance.now(), ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
+  const res = { key: m.key, label: m.label, url: m.url, ok: false };
+  try {
+    const r = await fetch(m.url, { credentials: "omit", cache: "no-store", signal: ctrl.signal });
+    res.status = r.status; res.type = r.headers.get("content-type") || "";
+    const text = await r.text(); res.bytes = text.length; res.text = text;
+    if (!r.ok) res.error = `Risposta HTTP ${r.status}.`;
+    else if (/^\s*<(!doctype|html)/i.test(text)) res.error = "Il server ha risposto con una pagina web (HTML) invece dei dati: di solito il foglio non è condiviso con «Chiunque abbia il link», oppure il link è sbagliato.";
+    else res.ok = true;
+  } catch (e) {
+    if (e.name === "AbortError") res.error = `Nessuna risposta entro ${FETCH_TIMEOUT / 1000} secondi.`;
+    else {
+      /* per capire se è un blocco del browser (CORS) o la rete: una richiesta «no-cors» riesce se il server è raggiungibile */
+      let reachable = false;
+      try { await fetch(m.url, { mode: "no-cors", credentials: "omit", cache: "no-store" }); reachable = true; } catch (e2) {}
+      res.error = reachable
+        ? "Il server è raggiungibile, ma il browser NON permette alla pagina di leggere la risposta (blocco CORS). Questo metodo non è utilizzabile da qui."
+        : "Il server non è raggiungibile: rete assente oppure richiesta bloccata da un’estensione o da protezioni del browser (anti-tracciamento, blocco annunci).";
+      res.blocked = reachable ? "cors" : "rete";
+    }
+  } finally { clearTimeout(timer); }
+  res.ms = Math.round(performance.now() - t0);
+  return res;
+}
+
+function parseCsv(t) {
+  t = t.replace(/^\uFEFF/, "");
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/* ---------------------------------------------------------------- analisi */
+const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const slug = s => plain(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const normOra = s => plain(s).replace(/\./g, ":");
+
+function analyse(rows) {
+  const KEYS = { city: /^(citta|city|comune)$/, ora: /^(ora|ore|orario)$/, piazza: /^(piazza|luogo|posto)$/ };
+  let headerAt = -1, map = {};
+  for (let i = 0; i < Math.min(rows.length, 5) && headerAt < 0; i++) {
+    const found = {};
+    rows[i].forEach((c, j) => { for (const k in KEYS) if (KEYS[k].test(plain(c)) && !(k in found)) found[k] = j; });
+    if (Object.keys(found).length >= 2) { headerAt = i; map = found; }
+  }
+  const byHeader = headerAt >= 0;
+  if (!byHeader) { map = { city: 0, ora: 1, piazza: 2 }; }
+  const entries = [], counts = { complete: 0, incomplete: 0, empty: 0 };
+  rows.forEach((r, i) => {
+    if (i <= headerAt) return;
+    const city = (r[map.city] || "").trim(), ora = (r[map.ora] || "").trim(), piazza = (r[map.piazza] || "").trim();
+    if (!city && !ora && !piazza) { counts.empty++; return; }
+    const complete = !!(city && ora && piazza);
+    counts[complete ? "complete" : "incomplete"]++;
+    entries.push({ line: i + 1, city, ora, piazza, complete });
+  });
+  /* città ripetute tra le righe che verrebbero generate */
+  const groups = {};
+  entries.filter(e => e.complete).forEach(e => (groups[slug(e.city)] = groups[slug(e.city)] || []).push(e));
+  const dupes = Object.entries(groups).filter(([, g]) => g.length > 1).map(([s, g]) => ({
+    slug: s, rows: g, same: g.every(e => normOra(e.ora) === normOra(g[0].ora) && plain(e.piazza) === plain(g[0].piazza)) }));
+  return { byHeader, headerAt, map, entries, counts, dupes, header: headerAt >= 0 ? rows[headerAt] : null };
+}
+
+function compare(a, b) {
+  const diffs = []; let n = 0;
+  const R = Math.max(a.length, b.length);
+  for (let i = 0; i < R; i++) {
+    const C = Math.max((a[i] || []).length, (b[i] || []).length);
+    for (let j = 0; j < C; j++) {
+      const x = ((a[i] || [])[j] || "").trim(), y = ((b[i] || [])[j] || "").trim();
+      if (x !== y) { n++; if (diffs.length < 12) diffs.push({ riga: i + 1, col: j + 1, x, y }); }
+    }
+  }
+  return { n, diffs, rowsA: a.length, rowsB: b.length };
+}
+
+/* ---------------------------------------------------------------- vista */
+const prev = {};     // testo dell'ultima lettura per metodo, per accorgersi dei cambiamenti
+let lastReport = "";
+const COLN = j => String.fromCharCode(65 + j);
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function methodCard(res, report) {
+  const card = el("div", { class: "card" });
+  const head = el("div", { class: "head" }, el("h2", {}, res.label), el("span", { class: "badge " + (res.ok ? "ok" : "err") }, res.ok ? "FUNZIONA" : "NON FUNZIONA"));
+  card.append(head);
+  const meta = [res.status ? `HTTP ${res.status}` : null, `${res.ms} ms`, res.type || null, res.bytes != null ? `${res.bytes} caratteri` : null].filter(Boolean).join(" · ");
+  card.append(el("div", { class: "muted" }, meta));
+  report.push(`[${res.label}] ${res.ok ? "OK" : "ERRORE"} — ${meta}`);
+  if (!res.ok) { card.append(el("p", { class: "err" }, res.error)); report.push("  " + res.error); return card; }
+
+  const changed = prev[res.key] != null && prev[res.key] !== res.text;
+  if (prev[res.key] != null) card.append(el("div", { class: "muted " + (changed ? "warn" : "") }, changed ? "↻ Contenuto cambiato rispetto alla lettura precedente." : "Contenuto uguale alla lettura precedente."));
+  prev[res.key] = res.text;
+
+  const rows = parseCsv(res.text), a = analyse(rows);
+  res.rows = rows; res.analysis = a;
+  const names = ["Città", "Ore", "Piazza"], keys = ["city", "ora", "piazza"];
+  card.append(el("p", {}, a.byHeader
+    ? `Intestazioni riconosciute: ${keys.filter(k => k in a.map).map((k, i) => `${names[keys.indexOf(k)]} = colonna ${COLN(a.map[k])}`).join(", ")}.`
+    : "Intestazioni non riconosciute: si userebbero le prime tre colonne (città, ore, piazza)."));
+  const c = a.counts;
+  card.append(el("p", {}, `${pl(a.entries.length + c.empty, "riga di dati", "righe di dati")}: `, el("b", {}, pl(c.complete, "completa", "complete")), ` · ${pl(c.incomplete, "incompleta (verrebbe saltata)", "incomplete (verrebbero saltate)")} · ${pl(c.empty, "vuota", "vuote")}.`));
+  report.push(`  righe: ${c.complete} complete, ${c.incomplete} incomplete, ${c.empty} vuote; intestazioni ${a.byHeader ? "riconosciute" : "NON riconosciute"}`);
+
+  if (a.dupes.length) {
+    card.append(el("div", {}, el("b", {}, "Città ripetute:"), el("ul", {}, a.dupes.map(d => el("li", {},
+      `${d.rows[0].city} (righe ${d.rows.map(e => e.line).join(", ")}): `,
+      el("span", { class: d.same ? "ok" : "warn" }, d.same ? "dati identici → se ne genererebbe una sola" : "dati DIVERSI → servirebbe scegliere"),
+      d.same ? "" : ` — ${d.rows.map(e => `${e.ora}, ${e.piazza}`).join("  |  ")}`)))));
+    a.dupes.forEach(d => report.push(`  ripetuta: ${d.rows[0].city} righe ${d.rows.map(e => e.line).join(",")} (${d.same ? "identiche" : "diverse"})`));
+  }
+
+  const shown = rows.slice(0, 14), width = Math.min(6, Math.max(...shown.map(r => r.length), 1));
+  const lineOk = new Set(a.entries.filter(e => !e.complete).map(e => e.line));
+  const tbl = el("table", {}, el("tr", {}, el("th", {}, "#"), Array.from({ length: width }, (_, j) => el("th", {}, COLN(j)))),
+    shown.map((r, i) => el("tr", { class: lineOk.has(i + 1) ? "inc" : "" }, el("th", {}, String(i + 1)),
+      Array.from({ length: width }, (_, j) => el("td", {}, r[j] ?? "")))));
+  card.append(el("div", { class: "scroll" }, tbl));
+  if (rows.length > shown.length) card.append(el("div", { class: "muted" }, `…e altre ${rows.length - shown.length} righe. Le righe evidenziate sono incomplete.`));
+  return card;
+}
+
+function compareCard(results, report) {
+  const [x, y] = results; if (!x.ok || !y.ok) return null;
+  const cmp = compare(x.rows, y.rows);
+  const card = el("div", { class: "card" }, el("div", { class: "head" }, el("h2", {}, "Confronto tra i due metodi"),
+    el("span", { class: "badge " + (cmp.n ? "warn" : "ok") }, cmp.n ? pl(cmp.n, "DIFFERENZA", "DIFFERENZE") : "IDENTICI")));
+  if (!cmp.n) card.append(el("p", {}, "I due metodi restituiscono gli stessi dati, cella per cella."));
+  else {
+    card.append(el("p", {}, `${pl(cmp.n, "cella diversa", "celle diverse")} (righe: ${cmp.rowsA} contro ${cmp.rowsB}). Le prime:`));
+    card.append(el("ul", {}, cmp.diffs.map(d => el("li", {}, `riga ${d.riga}, colonna ${COLN(d.col - 1)}: gviz «${d.x}» ≠ export «${d.y}»`))));
+  }
+  report.push(`[Confronto] ${cmp.n ? cmp.n + " celle diverse" : "identici"}${cmp.diffs.map(d => `\n  r${d.riga}${COLN(d.col - 1)}: «${d.x}» ≠ «${d.y}»`).join("")}`);
+  return card;
+}
+
+/* ---------------------------------------------------------------- avvio */
+let busy = false, timer = null;
+async function run() {
+  if (busy) return;
+  const link = parseLink($("#link").value, $("#gid").value);
+  const out = $("#out");
+  if (!link) { out.replaceChildren(el("div", { class: "card err" }, "Il link non sembra quello di un foglio Google (deve contenere /spreadsheets/d/…).")); return; }
+  try { localStorage.setItem(STORE, JSON.stringify({ link: $("#link").value.trim(), gid: $("#gid").value.trim() })); } catch (e) {}
+  busy = true; $("#go").disabled = true;
+  const report = [`Prova foglio — ${new Date().toLocaleString("it-IT")}`, `Pagina: ${location.origin || location.protocol}`,
+    `Foglio: ${link.id.slice(0, 6)}… scheda ${link.gid || "(prima)"} (${link.kind === "pub" ? "pubblicato sul web" : "condiviso con il link"})`, `Browser: ${navigator.userAgent}`];
+  try {
+    const results = await Promise.all(methodsFor(link).map(fetchOne));
+    const cards = [el("div", { class: "muted" }, `Ultima lettura: ${new Date().toLocaleTimeString("it-IT")} · scheda ${link.gid || "prima"}`)];
+    results.forEach(r => cards.push(methodCard(r, report)));
+    const c = compareCard(results, report); if (c) cards.push(c);
+    out.replaceChildren(...cards);
+    lastReport = report.join("\n"); $("#copy").disabled = false;
+  } finally { busy = false; $("#go").disabled = false; }
+}
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; setTimeout(() => { t.hidden = true; }, 1800); }
+
+$("#go").onclick = run;
+$("#link").addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+$("#auto").onchange = e => { clearInterval(timer); if (e.target.checked) { run(); timer = setInterval(run, 10000); } };
+$("#forget").onclick = () => { try { localStorage.removeItem(STORE); } catch (e) {} $("#link").value = ""; $("#gid").value = ""; $("#out").replaceChildren(); toast("Link dimenticato"); };
+$("#copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(lastReport); toast("Risultato copiato"); }
+  catch (e) { const ta = el("textarea", { style: "position:fixed;opacity:0" }, lastReport); document.body.append(ta); ta.select(); try { document.execCommand("copy"); toast("Risultato copiato"); } catch (e2) { toast("Copia non riuscita"); } ta.remove(); }
+};
+
+$("#where").textContent = location.protocol === "file:"
+  ? "Attenzione: la pagina è aperta dal disco (file://). Per una prova valida aprila dal tuo indirizzo https di GitHub Pages."
+  : `Aperta da ${location.origin}. Questa pagina legge il foglio solo dal tuo browser: nessun dato passa da altri server.`;
+try { const s = JSON.parse(localStorage.getItem(STORE) || "null"); if (s) { $("#link").value = s.link || ""; $("#gid").value = s.gid || ""; if (s.link) run(); } } catch (e) {}
+</script>
+</body>
+</html>
