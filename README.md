@@ -21,6 +21,20 @@ Serve una connessione a internet, perché Photopea viene caricato da photopea.co
 Scorciatoie: `Ctrl+N` nuova città, `Ctrl+Maiusc+N` nuovo modello, `Ctrl+D` genera
 (in alternativa con `Alt` al posto di `Ctrl`), `Alt+W` elimina la città in cui stai scrivendo.
 
+## Collegare un foglio Google (facoltativo)
+
+Nella scatola Città puoi incollare il link di un foglio Google condiviso con «Chiunque abbia il link».
+Nella prima riga del foglio servono le intestazioni **Città**, **Ore** e **Piazza** (in qualsiasi ordine).
+
+- Il foglio viene riletto a ogni apertura e prima di ogni generazione.
+- Le righe senza ora o piazza vengono saltate.
+- Una città ripetuta con gli stessi dati si genera una volta sola. Se i dati sono diversi, prima di generare viene chiesta conferma e i file si chiamano `nome` e `nome-2`.
+- Una città risulta «fatta» quando è partito il suo download: alla generazione successiva si rifanno solo le città nuove e quelle con ora, piazza o modelli cambiati. Questa memoria sta nel browser, non nel foglio, e vale per quel foglio.
+- Il pulsante «Città manuali» torna alle città scritte a mano, senza perdere nulla.
+
+**Download multipli:** se il browser chiede conferma a ogni download, consenti al sito di scaricare più file senza chiedere
+(per esempio in Brave o Chrome: impostazioni del sito, «Download automatici»). Altrimenti un file bloccato risulterebbe comunque «fatto».
+
 ## Cosa resta salvato
 
 Le impostazioni (città, testi, preset, font scelti) restano nella memoria **del tuo browser**,

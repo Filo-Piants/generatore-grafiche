@@ -162,6 +162,20 @@
   .cityCell input { flex: 0 0 100px; width: 100px; }
   /* la larghezza del blocco è quella della riga «città + ✕»: le caselle ore e piazza arrivano fino al bordo destro della ✕ */
   .cityBox { display: grid; gap: 4px; width: max-content; max-width: 100%; }
+  /* foglio Google */
+  .sheetBox { display: grid; gap: 8px; margin: 4px 0 12px; }
+  .sheetBox input[type=text] { flex: 1 1 240px; min-width: 0; }
+  .sheetBox ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .sheetBox [hidden] { display: none !important; }
+  .cityStatus { justify-self: start; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .st-new { background: #FFC400; color: #14141A; } .st-changed { background: #FF8A3D; color: #14141A; }
+  .st-done { background: var(--field); color: var(--muted); border: 1px solid var(--line); }
+  body.sheet .manualOnly { display: none; }
+  body.sheet .cityCell button { display: none; }
+  #cities input[readonly] { background: transparent; cursor: default; }
+  dialog#askDlg { max-width: min(520px, 92vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); padding: 16px; }
+  dialog#askDlg::backdrop { background: #0008; }
+  dialog#askDlg h3 { margin: 0 0 8px; font-size: 16px; } dialog#askDlg p { margin: 4px 0; font-size: 14px; }
   .cityBox input.cityExtra { width: 0; min-width: 100%; box-sizing: border-box; padding: 3px 6px; font-size: 12px; }
   .cityBox input.bad { border-color: var(--err); box-shadow: 0 0 0 2px var(--err); }
   .extraLayer { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
@@ -244,11 +258,23 @@
       <button class="eye cardEye" id="compact" title="Mostra tutte le colonne">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
+      <div class="sheetBox" id="sheetBox">
+        <div class="row" id="sheetOff">
+          <input type="text" id="sheetUrl" placeholder="Link del foglio Google (condiviso con «Chiunque abbia il link»)" autocomplete="off" spellcheck="false">
+          <button id="sheetGo">Collega il foglio</button>
+        </div>
+        <div id="sheetOn" hidden>
+          <div id="sheetLine"></div>
+          <div class="row" style="margin-top:6px"><button id="sheetRefresh">Aggiorna</button><button id="sheetOffBtn" title="Torna alle città scritte a mano (non si perde niente)">Città manuali</button></div>
+          <ul id="sheetNotes" class="muted"></ul>
+        </div>
+        <div id="sheetErr" class="err" hidden></div>
+      </div>
       <div class="tblwrap"><table id="cities"></table></div>
-      <div class="row" style="margin-top:6px">
+      <div class="row manualOnly" style="margin-top:6px">
         <button id="addCity" title="Nuova città (Ctrl+N)">+ Città</button>
       </div>
-      <details>
+      <details class="manualOnly">
         <summary>Importa da un foglio</summary>
         <p class="muted" id="impHelp"></p>
         <textarea id="imp" rows="3"></textarea>
@@ -269,6 +295,11 @@
       <pre id="log"></pre>
     </div>
 </div></div></aside>
+
+<dialog id="askDlg"><form method="dialog">
+  <h3 id="askTitle"></h3><div id="askBody"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button value="no">Annulla</button><button class="primary" value="yes" id="askOk">Genera</button></div>
+</form></dialog>
 
 <script>
 "use strict";
@@ -328,6 +359,9 @@ function save() {
 
 let state = loadState() || defaultState();
 if (!Array.isArray(state.dormant)) state.dormant = [];
+if (state.source !== "sheet") state.source = "manual";      // le città arrivano scritte a mano oppure da un foglio Google
+if (!Array.isArray(state.stash)) state.stash = [];           // le città dell'altra sorgente, in attesa: passando da una all'altra non si perde niente
+if (!state.sheetDone) state.sheetDone = {};                  // per ogni foglio: com'era ogni città quando se ne è avviato il download
 const allTemplates = [...state.templates, ...state.dormant];
 for (const t of allTemplates) {               // compatibilità con versioni precedenti
   if (t.sel === undefined) t.sel = t.layer ? { name: t.layer, text: "" } : null;
@@ -1421,17 +1455,19 @@ function renderCities() {
     });
     return h("tr", {},
       h("td", {}, h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
-        h("input", { value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
+        h("input", { ...(isSheet() ? { readonly: "" } : {}), value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
         h("button", { title: "Rimuovi città (Alt+W)", onclick: () => removeCity(c) }, "✕")),
-        h("input", { class: "cityExtra", value: c.ora || "", placeholder: "Ore",
+        h("input", { ...(isSheet() ? { readonly: "" } : {}), class: "cityExtra", value: c.ora || "", placeholder: "Ore",
           title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
           oninput: e => { c.ora = e.target.value; save(); }, onchange: () => applyCityField(c, "ora") }),
-        h("input", { class: "cityExtra", value: c.piazza || "", placeholder: "Piazza",
+        h("input", { ...(isSheet() ? { readonly: "" } : {}), class: "cityExtra", value: c.piazza || "", placeholder: "Piazza",
           title: "Sostituisce tutto il testo «Piazza …», «Parco …», «Stazione …» o «Via …» in tutti i testi di questa città",
-          oninput: e => { c.piazza = e.target.value; save(); }, onchange: () => applyCityField(c, "piazza") }))),
+          oninput: e => { c.piazza = e.target.value; save(); }, onchange: () => applyCityField(c, "piazza") }),
+        isSheet() ? h("div", { class: "cityStatus st-" + cityStatus(c) }, STATUS_LABEL[cityStatus(c)]) : null)),
       ...cells);
   });
   $("#cities").replaceChildren(head, ...rows);
+  renderSheetBox();
   updateExportMode();
 }
 
@@ -1487,6 +1523,7 @@ async function removeCity(c) {
 
 /* Alt+W: elimina la città in cui si sta scrivendo e porta il cursore sulla città vicina. */
 async function removeCityOfRow(row) {
+  if (isSheet()) return;
   const i = [...$("#cities").querySelectorAll("tr")].indexOf(row) - 1;      // la prima riga è l'intestazione
   if (!state.cities[i]) return;
   await removeCity(state.cities[i]);
@@ -1496,6 +1533,7 @@ async function removeCityOfRow(row) {
 }
 
 function addCityAndFocus() {
+  if (isSheet()) return;
   state.cities.push(newCity("c" + uid(), "")); fillDefaults(); save(); renderCities();
   const rows = $("#cities").querySelectorAll("tr"), inp = rows[rows.length - 1].querySelector("input");
   if (inp) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
@@ -2340,14 +2378,224 @@ function download(blob, name) {
 window.addEventListener("error", e => log("Errore nella pagina: " + e.message, "err"));
 
 /* Le grafiche si raccolgono in memoria: alla fine si scaricano come file singoli o come ZIP per città. */
-function saveFile(ctx, folder, name, data) {
-  ctx.results.push({ folder, name, path: folder + "/" + name, data });
+function saveFile(ctx, folder, name, data, cityId) {
+  ctx.results.push({ folder, name, path: folder + "/" + name, data, cityId });
 }
 const MIME = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf" };
 
+/* ------------------------------------------------------------ foglio Google */
+/* Le città possono arrivare da un foglio Google condiviso con «Chiunque abbia il link» (colonne Città, Ore, Piazza).
+   Il foglio si legge direttamente dal browser. Per sapere cosa è già stato fatto, quando parte il download di una città
+   se ne salva lo stato (ore, piazza e modelli): alla lettura successiva si rifanno solo le città nuove o cambiate. */
+const isSheet = () => state.source === "sheet";
+const STATUS_LABEL = { new: "nuova", changed: "modificata", done: "fatta" };
+const sp = x => String(x || "").trim().replace(/\s+/g, " ");
+let sheetError = "";
+
+function parseSheetLink(raw) {
+  raw = String(raw || "").trim();
+  const gid = (raw.match(/[#&?]gid=(\d+)/) || [])[1] || "";
+  let m = raw.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/e\/([\w-]+)/);
+  if (m) return { kind: "pub", id: m[1], gid };
+  m = raw.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)/);
+  return m ? { kind: "share", id: m[1], gid } : null;
+}
+
+/* Prima l'esportazione CSV, poi (se non va) gviz: restituiscono gli stessi dati, ma gviz toglie le righe vuote. */
+function sheetUrls(l) {
+  const g = l.gid, base = "https://docs.google.com/spreadsheets/d/";
+  if (l.kind === "pub") return [`${base}e/${l.id}/pub?output=csv${g ? `&gid=${g}&single=true` : ""}`];
+  return [`${base}${l.id}/export?format=csv${g ? `&gid=${g}` : ""}`, `${base}${l.id}/gviz/tq?tqx=out:csv${g ? `&gid=${g}` : ""}`];
+}
+
+async function fetchSheetCsv(link) {
+  let why = "";
+  for (const url of sheetUrls(link)) {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 20000);
+    try {
+      const r = await fetch(url, { credentials: "omit", cache: "no-store", signal: ctrl.signal });
+      const text = await r.text();
+      if (!r.ok) why = `risposta HTTP ${r.status}`;
+      else if (/^\s*<(!doctype|html)/i.test(text)) why = "il foglio non è condiviso con «Chiunque abbia il link»";
+      else return text;
+    } catch (e) {
+      why = e.name === "AbortError" ? "nessuna risposta da Google" : "il browser non riesce a raggiungere Google (rete assente o protezioni del browser)";
+    } finally { clearTimeout(timer); }
+  }
+  throw new Error(why || "lettura non riuscita");
+}
+
+function parseCsvText(t) {
+  t = t.replace(/^\uFEFF/, "");
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/* Le colonne si riconoscono dalle intestazioni (nelle prime righe): si possono riordinare. */
+function sheetEntries(rows) {
+  const plain = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const KEYS = { city: /^(citta|city|comune)$/, ora: /^(ora|ore|orario)$/, piazza: /^(piazza|luogo|posto)$/ };
+  let at = -1, map = {};
+  for (let i = 0; i < Math.min(rows.length, 5) && at < 0; i++) {
+    const found = {};
+    rows[i].forEach((c, j) => { for (const k in KEYS) if (KEYS[k].test(plain(c)) && !(k in found)) found[k] = j; });
+    if (found.city !== undefined && found.ora !== undefined && found.piazza !== undefined) { at = i; map = found; }
+  }
+  if (at < 0) throw new Error("nella prima riga del foglio non trovo le colonne «Città», «Ore» e «Piazza»");
+  return rows.slice(at + 1).map(r => ({ city: sp(r[map.city]), ora: sp(r[map.ora]), piazza: sp(r[map.piazza]) }));
+}
+
+/* Cosa si genererebbe: righe senza ora o piazza saltate; città ripetute con gli stessi dati unite in una;
+   con dati diversi restano entrambe (con nomi di file distinti: milano, milano-2…). */
+function planSheet(entries) {
+  const incomplete = [], groups = new Map();
+  for (const e of entries) {
+    if (!e.city) continue;
+    if (!e.ora || !e.piazza) { incomplete.push(e.city); continue; }
+    const k = slug(e.city);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  const list = [], identical = [], conflicts = [];
+  for (const [k, g] of groups) {
+    const uniq = [];
+    for (const e of g) if (!uniq.some(u => u.ora === e.ora && u.piazza === e.piazza)) uniq.push(e);
+    if (g.length > uniq.length) identical.push(g[0].city);
+    if (uniq.length > 1) conflicts.push({ city: g[0].city, rows: uniq.map(u => ({ ora: u.ora, piazza: u.piazza })) });
+    uniq.forEach((e, i) => list.push({ key: i ? `${k}-${i + 1}` : k, name: e.city, ora: e.ora, piazza: e.piazza }));
+  }
+  return { list, incomplete, identical, conflicts };
+}
+
+function enterSheetMode() { state.stash = state.cities; state.cities = []; state.source = "sheet"; }
+function leaveSheetMode() {
+  state.cities = state.stash.length ? state.stash : [newCity("c" + uid(), "")];
+  state.stash = []; state.source = "manual";
+  fillDefaults();
+}
+
+/* Rilegge il foglio e ricostruisce le città (stesso id = stesse versioni del PSD scelte per quella città). */
+async function refreshSheet() {
+  const link = parseSheetLink(state.sheetUrl);
+  if (!link) throw new Error("il link non sembra quello di un foglio Google");
+  const plan = planSheet(sheetEntries(parseCsvText(await fetchSheetCsv(link))));
+  state.sheetId = link.id + (link.gid ? "#" + link.gid : "");
+  const old = new Map(state.cities.map(c => [c.id, c]));
+  state.cities = plan.list.map(r => {
+    const c = old.get("s-" + r.key) || newCity("s-" + r.key, r.name);
+    return Object.assign(c, { name: r.name, ora: r.ora, piazza: r.piazza, key: r.key, texts: {}, applied: {} });
+  });
+  fillDefaults();
+  state.sheetMeta = { at: Date.now(), incomplete: plan.incomplete, identical: plan.identical, conflicts: plan.conflicts };
+  save(); renderCities();
+  return plan;
+}
+
+async function connectSheet(url) {
+  const prevUrl = state.sheetUrl, was = isSheet();
+  state.sheetUrl = url.trim();
+  try {
+    if (!was) enterSheetMode();
+    await refreshSheet();
+  } catch (e) {
+    if (!was) leaveSheetMode();
+    state.sheetUrl = prevUrl;
+    throw e;
+  }
+}
+
+/* Impronta dei modelli: se cambiano i PSD (o formato e livello scelto) tutte le città vanno rifatte. */
+function fnv(str) { let x = 0x811c9dc5; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16); }
+function modelsSig() {
+  const parts = [];
+  for (const t of state.templates) {
+    if (!t.sel) continue;
+    const f = files[t.id];
+    if (!f) return null;                       // PSD non ancora scelti: non si può confrontare
+    parts.push([t.name, f.name, f.size, f.lastModified, t.a4 ? "a4" : t.format, t.sel.name].join("~"));
+  }
+  return fnv(parts.join("|"));
+}
+function cityStatus(c) {
+  const d = ((state.sheetDone || {})[state.sheetId] || {})[c.key];
+  if (!d) return "new";
+  const sig = modelsSig();
+  return d.o === c.ora && d.p === c.piazza && (sig === null || d.m === sig) ? "done" : "changed";
+}
+function markDone(list) {
+  const sig = modelsSig() || "", memo = (state.sheetDone[state.sheetId] = state.sheetDone[state.sheetId] || {});
+  for (const c of list) memo[c.key] = { o: c.ora, p: c.piazza, m: sig };
+  save();
+}
+
+function renderSheetBox() {
+  const on = isSheet();
+  document.body.classList.toggle("sheet", on);
+  $("#sheetOff").hidden = on; $("#sheetOn").hidden = !on;
+  $("#sheetErr").hidden = !sheetError;
+  $("#sheetErr").textContent = sheetError ? `Non riesco a leggere il foglio: ${sheetError}.${on ? " Uso l'ultima copia salvata." : ""}` : "";
+  if (!on) return;
+  const n = { new: 0, changed: 0, done: 0 };
+  state.cities.forEach(c => n[cityStatus(c)]++);
+  const m = state.sheetMeta || {}, at = m.at ? new Date(m.at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "";
+  $("#sheetLine").textContent = `${state.cities.length} città dal foglio: ${n.new} nuove, ${n.changed} modificate, ${n.done} già fatte.${at ? ` (letto alle ${at})` : ""}`;
+  const list = a => a.slice(0, 8).join(", ") + (a.length > 8 ? "…" : "");
+  const notes = [];
+  if ((m.incomplete || []).length) notes.push(h("li", {}, `${m.incomplete.length} senza ora o piazza (saltate): ${list(m.incomplete)}`));
+  if ((m.identical || []).length) notes.push(h("li", {}, `Ripetute con gli stessi dati (ne basta una): ${list(m.identical)}`));
+  if ((m.conflicts || []).length) notes.push(h("li", { class: "err" }, `Ripetute con dati diversi: ${list(m.conflicts.map(c => c.city))}`));
+  $("#sheetNotes").replaceChildren(...notes);
+}
+
+function askConfirm(title, lines, okLabel = "Genera") {
+  return new Promise(resolve => {
+    const d = $("#askDlg");
+    $("#askTitle").textContent = title;
+    $("#askBody").replaceChildren(...lines.map(l => h("p", {}, l)));
+    $("#askOk").textContent = okLabel;
+    d.returnValue = "no";
+    d.addEventListener("close", () => resolve(d.returnValue === "yes"), { once: true });
+    d.showModal();
+  });
+}
+
+async function sheetAction(fn) {
+  for (const id of ["#sheetGo", "#sheetRefresh", "#sheetOffBtn"]) $(id).disabled = true;
+  try { await fn(); sheetError = ""; }
+  catch (e) { sheetError = e.message; }
+  finally { for (const id of ["#sheetGo", "#sheetRefresh", "#sheetOffBtn"]) $(id).disabled = false; renderCities(); }
+}
+$("#sheetGo").onclick = () => { if ($("#sheetUrl").value.trim()) sheetAction(() => connectSheet($("#sheetUrl").value)); };
+$("#sheetUrl").addEventListener("keydown", e => { if (e.key === "Enter") $("#sheetGo").click(); });
+$("#sheetRefresh").onclick = () => sheetAction(() => refreshSheet());
+$("#sheetOffBtn").onclick = () => { leaveSheetMode(); sheetError = ""; save(); renderCities(); };
+
+let preparing = false;
 $("#run").onclick = async () => {
   if (session || editBusy) { alert("C'è una modifica in corso: salvala o annullala prima di generare."); return; }
-  if (running) return;
+  if (running || preparing) return;
+  /* Foglio collegato: si rilegge prima di ogni generazione, per prendere le informazioni più recenti. */
+  if (isSheet()) {
+    preparing = true;
+    try {
+      await refreshSheet(); sheetError = ""; renderSheetBox();
+    } catch (e) {
+      sheetError = e.message; renderSheetBox();
+      const at = state.sheetMeta && state.sheetMeta.at ? new Date(state.sheetMeta.at).toLocaleString("it-IT") : "";
+      const ok = at && await askConfirm("Non riesco a leggere il foglio", [e.message + ".", `Genero con l'ultima copia salvata (letta il ${at})?`], "Usa la copia");
+      if (!ok) { preparing = false; return; }
+    }
+    preparing = false;
+  }
   if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("cityExtra")) document.activeElement.blur();   // conferma ora/piazza
   const unnamed = state.cities.filter(c => !c.name.trim() && state.templates.some(t => isFilled(c, t)));
   if (unnamed.length) {
@@ -2370,7 +2618,13 @@ $("#run").onclick = async () => {
   if (fontHandle && !fontIndex.length &&
       !confirm("La cartella dei font non è attiva (premi «Riattiva accesso» nel riquadro Font). Generare senza caricare i font?")) return;
 
-  const cities = state.cities.filter(c => c.name.trim());
+  const sheet = isSheet();
+  const cities = state.cities.filter(c => c.name.trim() && (!sheet || cityStatus(c) !== "done"));
+  if (sheet && !cities.length) { alert("Tutte le città del foglio risultano già fatte: non c'è niente da generare."); return; }
+  const meta = sheet ? (state.sheetMeta || {}) : {};
+  const conflicts = (meta.conflicts || []).filter(k => cities.some(c => slug(c.name) === slug(k.city)));
+  if (conflicts.length && !(await askConfirm("Città ripetute con dati diversi",
+      [...conflicts.map(k => `${k.city}: ${k.rows.map(r => `${r.ora}, ${r.piazza}`).join("  |  ")}`), "Si generano tutte le versioni (file: nome, nome-2…). Continuare?"]))) return;
   const jobs = [];
   for (const t of state.templates) for (const c of cities) if (isFilled(c, t)) jobs.push({ t, c });
   if (!jobs.length) { alert("Non c'è niente da generare: scrivi almeno un testo diverso da quello del PSD."); return; }
@@ -2383,6 +2637,14 @@ $("#run").onclick = async () => {
   logEl.replaceChildren(); logEl.classList.remove("issues");
   $("#prog").max = jobs.length; $("#prog").value = 0;
   let done = 0, failed = 0;
+  const failedIds = new Set();
+  if (sheet) {
+    const n = { new: 0, changed: 0 }; cities.forEach(c => n[cityStatus(c)]++);
+    log(`Foglio: ${cities.length} città da generare (${n.new} nuove, ${n.changed} modificate); le altre sono già fatte.`);
+    if ((meta.incomplete || []).length) log(`ℹ Saltate perché senza ora o piazza: ${meta.incomplete.join(", ")}.`);
+    (meta.identical || []).forEach(name => log(`ℹ Città ripetuta con gli stessi dati: ${name}. Se ne genera una sola.`));
+    (meta.conflicts || []).forEach(k => log(`⚠ Città ripetuta con dati diversi: ${k.city} (${k.rows.map(r => `${r.ora}, ${r.piazza}`).join(" | ")}).`, "err"));
+  }
 
   try {
     await ppExclusive(async () => {
@@ -2428,12 +2690,12 @@ $("#run").onclick = async () => {
               const data = await exportDoc(fmt === "jpg" ? "jpg:0.95" : fmt);
               const folder = clean(c.name);
               const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
-              const fname = `${base}-${slug(c.name)}.${fmt}`.toLowerCase();
-              saveFile(ctx, folder, fname, data);
+              const fname = `${base}-${isSheet() && c.key ? c.key : slug(c.name)}.${fmt}`.toLowerCase();
+              saveFile(ctx, folder, fname, data, c.id);
               done++; $("#prog").value = done + failed;
               log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
             } catch (e) {
-              failed++; $("#prog").value = done + failed;
+              failed++; failedIds.add(c.id); $("#prog").value = done + failed;
               log(`✗ ${c.name} / ${t.name}: ${e.message}`, "err");
               if (openedKey !== null) { await closeDoc(); openedKey = null; }   // alla prossima città si riparte da un documento pulito
             }
@@ -2457,6 +2719,10 @@ $("#run").onclick = async () => {
       for (const [folder, entries] of byCity) { download(makeZip(entries), folder + ".zip"); await sleep(500); }
       log(`\nScaricati ${byCity.size} ZIP (se il browser chiede il permesso per più download, consentilo)`, "ok");
     }
+    if (sheet) {                                                      // «fatta» = il download è partito, senza errori per quella città
+      const fatte = cities.filter(c => ctx.results.some(r => r.cityId === c.id) && !failedIds.has(c.id));
+      markDone(fatte); renderCities();
+    }
     log(`\nFinito: ${done} grafiche create${failed ? `, ${failed} con errori` : ""}.`, failed ? "err" : "ok");
   } catch (e) {
     if (!e.alerted) log("Errore: " + e.message, "err");
@@ -2467,8 +2733,10 @@ $("#run").onclick = async () => {
 
 /* ------------------------------------------------------------ avvio */
 setView("center");
+$("#sheetUrl").value = state.sheetUrl || "";
 renderTemplates();
 renderCities();
+if (isSheet() && state.sheetUrl) refreshSheet().catch(e => { sheetError = e.message; renderSheetBox(); });     // foglio collegato: si rilegge all'apertura
 startPhotopea();                                                   // Photopea parte subito, nascosto
 ppExclusive(async () => { try { await ensureQuiet(); await syncFontsInner(); } catch (e) {} });
 </script>
