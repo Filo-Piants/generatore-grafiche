@@ -30,7 +30,8 @@ Nella prima riga del foglio servono le intestazioni **Città**, **Ore** e **Piaz
 - Le righe senza ora o piazza vengono saltate.
 - Una città ripetuta con gli stessi dati si genera una volta sola. Se i dati sono diversi, prima di generare viene chiesta conferma e i file si chiamano `nome` e `nome-2`.
 - Una città risulta «fatta» quando è partito il suo download: alla generazione successiva si rifanno solo le città nuove e quelle con ora, piazza o modelli cambiati. Questa memoria sta nel browser, non nel foglio, e vale per quel foglio.
-- Il pulsante «Città manuali» torna alle città scritte a mano, senza perdere nulla.
+- La freccia circolare rilegge il foglio. La catena spezzata lo scollega e torna alle città scritte a mano, senza perdere nulla.
+- Negli orari il punto diventa due punti (8.30 → 8:30), anche per le città scritte a mano.
 
 **Download multipli:** se il browser chiede conferma a ogni download, consenti al sito di scaricare più file senza chiedere
 (per esempio in Brave o Chrome: impostazioni del sito, «Download automatici»). Altrimenti un file bloccato risulterebbe comunque «fatto».
