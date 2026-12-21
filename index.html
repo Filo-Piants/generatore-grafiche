@@ -282,12 +282,6 @@
       <div class="row manualOnly" style="margin-top:6px">
         <button id="addCity" title="Nuova città (Ctrl+N)">+ Città</button>
       </div>
-      <details class="manualOnly">
-        <summary>Importa da un foglio</summary>
-        <p class="muted" id="impHelp"></p>
-        <textarea id="imp" rows="3"></textarea>
-        <div style="margin-top:6px"><button id="doImport">Importa</button></div>
-      </details>
     </div>
 
     <div class="card">
@@ -1378,15 +1372,6 @@ function aaBadge(L, t) {
 
 /* Vista ridotta delle città: in alto i nomi dei modelli con i loro AA, sotto solo città, ore, piazza e ✕. */
 let compact = true;
-const IMPORT_HELP = {
-  compact: ["Tre colonne separate da tabulazione, come quando copi da Google Fogli: città, ore, piazza.", "Milano\t18:30\tPiazza Duomo"],
-  full: ["Colonne separate da tabulazione (città, testo del 1° modello, del 2°…), «|» per andare a capo.", "Città A\tTesto 1|seconda riga\tTesto 2"],
-};
-function updateImportHelp() {
-  const [help, example] = IMPORT_HELP[compact ? "compact" : "full"];
-  $("#impHelp").textContent = help;
-  $("#imp").placeholder = example;
-}
 $("#compact").onclick = () => {
   compact = !compact;
   $("#compact").title = compact ? "Mostra tutte le colonne" : "Mostra solo i nomi dei modelli e le città";
@@ -1398,7 +1383,6 @@ function renderCities() {
   const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
   const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
   $("#cities").classList.toggle("compact", compact);
-  updateImportHelp();
   $("#cities").style.width = compact ? "" : tableW + "px";
   document.documentElement.style.setProperty("--tw", tableW + "px");
   /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
@@ -1574,30 +1558,6 @@ document.addEventListener("keydown", e => {
   e.preventDefault();
   if (act === "city") addCityAndFocus(); else if (act === "tpl") $("#addTpl").click(); else $("#run").click();
 }, true);
-$("#doImport").onclick = () => {
-  let lines = $("#imp").value.split(/\r?\n/).filter(l => l.trim());
-  if (compact && lines.length && /^(citt[àa]|city|comune)$/i.test(lines[0].split("\t")[0].trim())) lines = lines.slice(1);   // riga di intestazione del foglio
-  if (!lines.length) return;
-  state.cities = state.cities.filter(c => c.name.trim() || c.ora || c.piazza);                  // via le caselle rimaste vuote
-  for (const line of lines) {
-    const cols = line.split("\t");
-    if (compact) {                                         // città, ore, piazza
-      const c = newCity("c" + uid(), (cols[0] || "").trim());
-      c.ora = fixOra(cols[1]); c.piazza = (cols[2] || "").trim();
-      state.cities.push(c);
-      continue;
-    }
-    const texts = {};
-    state.templates.forEach((t, i) => {
-      const txt = (cols[i + 1] || "").split(/\s*\|\s*/).join("\n").trim();
-      if (txt) texts[t.id] = txt;
-    });
-    state.cities.push(newCity("c" + uid(), (cols[0] || "").trim(), texts));
-  }
-  fillDefaults();
-  $("#imp").value = ""; save(); renderCities();
-};
-
 const setMode = v => { $("#mode").value = v; };
 const getMode = () => $("#mode").value;
 /* Con una sola città o un solo modello si esporta direttamente solo i file (senza cartelle né ZIP).
