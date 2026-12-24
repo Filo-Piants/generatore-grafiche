@@ -170,10 +170,30 @@
   .sheetBox input[type=text] { flex: 1 1 240px; min-width: 0; }
   .sheetBox ul { margin: 0; padding-left: 18px; font-size: 13px; }
   .sheetBox [hidden] { display: none !important; }
-  .cityStatus { justify-self: start; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  .cityStatus { justify-self: start; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
                 background: var(--field); color: var(--muted); border: 1px solid var(--line); }
-  body.sheet .manualOnly { display: none; }
-  body.sheet .cityCell button { display: none; }
+  body.sheet:not(.sheetrw) .manualOnly { display: none; }
+  body.sheet:not(.sheetrw) .cityCell button { display: none; }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; }
+  .seg button { border-color: transparent; background: transparent; }
+  .seg button[aria-pressed=true] { font-weight: 700; background: var(--card); box-shadow: 0 1px 3px #0003; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .hint.err { color: var(--err); }
+  .hint[hidden] { display: none; }
+  .linkBtn { border: 0; background: none; padding: 0 0 0 4px; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .fieldBad { border-color: var(--err) !important; box-shadow: 0 0 0 2px #c4161c33; }
+  #cities.compact tr.dup { grid-column: span 2; border-color: #b86e00 !important; }
+  .dupBox { display: grid; gap: 6px; }
+  .dupName { font-weight: 700; }
+  .dupOpts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dupOpt { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: grid; gap: 4px; min-width: 0; align-content: start; }
+  .dupOpt .r { display: flex; gap: 4px; }
+  .dupOpt input { width: 100%; min-width: 0; padding: 3px 6px; font-size: 12px; flex: 1; }
+  .dupOpt .xbtn { padding: 2px 8px; flex: 0 0 auto; }
+  .undo { position: fixed; z-index: 12; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center;
+          background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px #0006; max-width: calc(100vw - 24px); }
+  .undo[hidden] { display: none; }
+  .undo button { border: 0; background: none; color: #FFC400; font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
   #cities input[readonly] { background: transparent; cursor: default; }
   dialog#askDlg { max-width: min(520px, 92vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); padding: 16px; }
   dialog#askDlg::backdrop { background: #0008; }
@@ -269,9 +289,13 @@
       </button>
       </div>
       <div class="sheetBox" id="sheetBox">
-        <div class="row" id="sheetOff">
-          <input type="text" id="sheetUrl" placeholder="Link del foglio Google (condiviso con «Chiunque abbia il link»)" autocomplete="off" spellcheck="false">
-          <button id="sheetGo">Collega il foglio</button>
+        <div id="sheetOff">
+          <div class="seg"><button id="segScript" aria-pressed="true">Completa (script)</button><button id="segLink" aria-pressed="false">Solo lettura (link)</button></div>
+          <div class="row" style="margin-top:8px">
+            <input type="text" id="sheetUrl" autocomplete="off" spellcheck="false">
+            <button id="sheetGo">Collega</button>
+          </div>
+          <p class="hint" id="sheetHint" style="margin:6px 0 0"></p>
         </div>
         <div id="sheetOn" hidden>
           <ul id="sheetNotes" class="muted"></ul>
@@ -297,6 +321,8 @@
       <pre id="log"></pre>
     </div>
 </div></div></aside>
+
+<div class="undo" id="undo" hidden role="status"><span id="undoMsg"></span><button id="undoBtn">Annulla</button></div>
 
 <dialog id="askDlg"><form method="dialog">
   <h3 id="askTitle"></h3><div id="askBody"></div>
@@ -364,6 +390,8 @@ if (!Array.isArray(state.dormant)) state.dormant = [];
 if (state.source !== "sheet") state.source = "manual";      // le città arrivano scritte a mano oppure da un foglio Google
 if (!Array.isArray(state.stash)) state.stash = [];           // le città dell'altra sorgente, in attesa: passando da una all'altra non si perde niente
 if (!state.sheetDone) state.sheetDone = {};                  // per ogni foglio: com'era ogni città quando se ne è avviato il download
+if (state.sheetMode !== "script") state.sheetMode = "link";  // «link» = solo lettura da un link; «script» = lettura e scrittura tramite lo script del foglio
+if (!Array.isArray(state.pendingDeletes)) state.pendingDeletes = [];   // righe eliminate qui e non ancora eliminate dal foglio
 const allTemplates = [...state.templates, ...state.dormant];
 for (const t of allTemplates) {               // compatibilità con versioni precedenti
   if (t.sel === undefined) t.sel = t.layer ? { name: t.layer, text: "" } : null;
@@ -378,9 +406,9 @@ for (const t of allTemplates) {               // compatibilità con versioni pre
   if (t.applyManual === undefined) t.applyManual = false;
   if (t.a4) t.format = "pdf";
 }
-for (const c of state.cities) {
+for (const c of [...state.cities, ...state.stash]) {
   c.texts = c.texts || {}; c.same = c.same || {}; c.use = c.use || {}; c.own = c.own || {};
-  c.ora = c.ora || ""; c.piazza = c.piazza || ""; c.applied = c.applied || {};
+  c.ora = c.ora || ""; c.piazza = c.piazza || ""; c.applied = c.applied || {}; c.sync = "";
 }
 {
   for (const c of state.cities) {          // il «testo di» ora vale per l'intera colonna
@@ -1378,6 +1406,69 @@ $("#compact").onclick = () => {
   renderCities();
 };
 
+/* ------------------------------------------------------- casella di una città */
+function touch(c, field) {                                   // un campo è stato modificato e va scritto nel foglio
+  if (!isScript()) return;
+  (c.dirty = c.dirty || {})[field] = true;
+  if (!c.rowId) c.pendingAdd = true;
+}
+function edited(c) {                                         // a fine modifica: stato della riga e scrittura nel foglio
+  if (!isSheet()) return;
+  c.incomplete = !(c.name.trim() && String(c.ora).trim() && String(c.piazza).trim());
+  if (isScript()) { setSync(c, "saving"); scheduleFlush(); }
+  renderSheetBox(); safeRender();                            // avvisi, bordi rossi e scatole delle doppie si aggiornano
+}
+function paintSync(c, el) {
+  el = el || document.querySelector(`[data-sync="${CSS.escape(c.id)}"]`);
+  if (!el) return;
+  el.classList.toggle("err", c.sync === "error"); el.hidden = !c.sync;
+  el.replaceChildren(...(c.sync === "saving" ? ["salvo nel foglio…"]
+    : c.sync === "error" ? [`Non salvata: ${c.syncMsg || "errore"}`, h("button", { class: "linkBtn", onclick: () => flush() }, "Riprova")] : []));
+}
+function setSync(c, st, msg) { c.sync = st; c.syncMsg = msg || ""; paintSync(c); }
+function syncLine(c) { if (!isScript()) return null; const el = h("div", { class: "hint syncLine", "data-sync": c.id }); paintSync(c, el); return el; }
+const removeAny = c => isScript() ? deleteSheetCity(c) : removeCity(c);
+
+const oraProps = c => ({ value: c.ora || "", placeholder: "Ore", "aria-label": "Ore",
+  title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
+  oninput: e => { c.ora = e.target.value; touch(c, "ora"); save(); },
+  onchange: e => { c.ora = e.target.value = fixOra(e.target.value); save(); applyCityField(c, "ora"); edited(c); } });
+const piazzaProps = c => ({ value: c.piazza || "", placeholder: "Piazza", "aria-label": "Piazza",
+  title: "Sostituisce tutto il testo «Piazza …», «Parco …», «Stazione …» o «Via …» in tutti i testi di questa città",
+  oninput: e => { c.piazza = e.target.value; touch(c, "piazza"); save(); },
+  onchange: () => { applyCityField(c, "piazza"); edited(c); } });
+
+function cityBox(c) {
+  const ro = isSheet() && !isScript() ? { readonly: "" } : {};
+  const miss = { ora: !String(c.ora || "").trim(), piazza: !String(c.piazza || "").trim() };
+  const bad = k => isSheet() && c.incomplete && miss[k] ? " fieldBad" : "";
+  const hint = isSheet() && c.incomplete
+    ? (!c.name.trim() ? "Manca la città" : miss.ora && miss.piazza ? "Mancano ora e piazza" : miss.ora ? "Manca l'ora" : "Manca la piazza") : "";
+  return h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
+    h("input", { ...ro, value: c.name, placeholder: "Città", "aria-label": "Città",
+      oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); touch(c, "city"); save(); updateExportMode(); },
+      onchange: () => edited(c) }),
+    h("button", { title: "Rimuovi città (Alt+W)", "aria-label": `Rimuovi ${c.name || "città"}`, onclick: () => removeAny(c) }, "✕")),
+    h("input", { ...ro, class: "cityExtra" + bad("ora"), ...oraProps(c) }),
+    h("input", { ...ro, class: "cityExtra" + bad("piazza"), ...piazzaProps(c) }),
+    hint ? h("div", { class: "hint err" }, hint) : null,
+    syncLine(c),
+    isSheet() && cityStatus(c) === "done" ? h("button", { class: "cityStatus", title: "Clic: rimetti da fare", onclick: () => redoCity(c) }, "fatta") : null);
+}
+
+/* Città scritta due volte con dati diversi: una scatola sola, con la ✕ su ogni versione per eliminare quella sbagliata. */
+function dupRow(g) {
+  const ro = isScript() ? {} : { readonly: "" };
+  const opt = c => h("div", { class: "dupOpt" },
+    h("div", { class: "r" }, h("input", { ...ro, ...oraProps(c) }),
+      isScript() ? h("button", { class: "xbtn", title: "Elimina questa riga", "aria-label": `Elimina ${c.ora}, ${c.piazza}`, onclick: () => deleteSheetCity(c) }, "✕") : null),
+    h("input", { ...ro, ...piazzaProps(c) }), syncLine(c));
+  return h("tr", { class: "dup" }, h("td", {}, h("div", { class: "dupBox" },
+    h("div", { class: "dupName" }, g[0].name),
+    h("div", { class: "hint" }, isScript() ? "Scritta due volte con dati diversi: elimina quella sbagliata con ✕." : "Scritta due volte con dati diversi: correggi nel foglio."),
+    h("div", { class: "dupOpts" }, g.map(opt)))));
+}
+
 function renderCities() {
   document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
   const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
@@ -1411,7 +1502,10 @@ function renderCities() {
     h("span", { class: "tplChip" }, t.name || "(senza nome)",
       layersOf(t).length === 1 ? aaBadge(t, t) : layersOf(t).map(L => aaBadge(L, t))))));
   const head = compact ? h("tr", {}, chips()) : h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
-  const rows = state.cities.map(c => {
+  const grp = new Map(), skip = new Set();                          // città ripetute con dati diversi: una scatola sola
+  if (isSheet() && compact) for (const g of sheetAnalysis().conflicts) { grp.set(g[0].id, g); g.slice(1).forEach(x => skip.add(x.id)); }
+  const rows = state.cities.filter(c => !skip.has(c.id)).map(c => {
+    if (grp.has(c.id)) return dupRow(grp.get(c.id));
     const refs = {};
     cityRefs[c.id] = refs;
     const cells = (compact ? [] : state.templates).map(t => {
@@ -1452,18 +1546,7 @@ function renderCities() {
       kids.push(pencil);
       return h("td", { class: "cell" }, h("div", { class: "layersRow" }, ...tas), h("div", { class: "cellRow" }, ...kids));
     });
-    return h("tr", {},
-      h("td", {}, h("div", { class: "cityBox" }, h("div", { class: "cityCell" },
-        h("input", { ...(isSheet() ? { readonly: "" } : {}), value: c.name, placeholder: "Città", oninput: e => { c.name = e.target.value; e.target.classList.remove("bad"); save(); updateExportMode(); } }),
-        h("button", { title: "Rimuovi città (Alt+W)", onclick: () => removeCity(c) }, "✕")),
-        h("input", { ...(isSheet() ? { readonly: "" } : {}), class: "cityExtra", value: c.ora || "", placeholder: "Ore",
-          title: "Sostituisce l'orario dopo «ore» in tutti i testi di questa città",
-          oninput: e => { c.ora = e.target.value; save(); }, onchange: e => { c.ora = e.target.value = fixOra(e.target.value); save(); applyCityField(c, "ora"); } }),
-        h("input", { ...(isSheet() ? { readonly: "" } : {}), class: "cityExtra", value: c.piazza || "", placeholder: "Piazza",
-          title: "Sostituisce tutto il testo «Piazza …», «Parco …», «Stazione …» o «Via …» in tutti i testi di questa città",
-          oninput: e => { c.piazza = e.target.value; save(); }, onchange: () => applyCityField(c, "piazza") }),
-        isSheet() && cityStatus(c) === "done" ? h("div", { class: "cityStatus" }, "fatta") : null)),
-      ...cells);
+    return h("tr", { "data-cid": c.id }, h("td", {}, cityBox(c)), ...cells);
   });
   $("#cities").replaceChildren(head, ...rows);
   renderSheetBox();
@@ -1522,19 +1605,22 @@ async function removeCity(c) {
 
 /* Alt+W: elimina la città in cui si sta scrivendo e porta il cursore sulla città vicina. */
 async function removeCityOfRow(row) {
-  if (isSheet()) return;
-  const i = [...$("#cities").querySelectorAll("tr")].indexOf(row) - 1;      // la prima riga è l'intestazione
-  if (!state.cities[i]) return;
-  await removeCity(state.cities[i]);
-  const next = $("#cities").querySelectorAll("tr")[Math.min(i, state.cities.length - 1) + 1];
-  const inp = next && next.querySelector("input");
+  if (isSheet() && !isScript()) return;
+  const c = state.cities.find(x => x.id === row.dataset.cid);
+  if (!c) return;
+  const rows = [...$("#cities").querySelectorAll("tr[data-cid]")], i = rows.indexOf(row);
+  if (isScript()) deleteSheetCity(c); else await removeCity(c);
+  const left = $("#cities").querySelectorAll("tr[data-cid]");
+  const inp = left.length && left[Math.min(i, left.length - 1)].querySelector("input");
   if (inp) inp.focus();
 }
 
 function addCityAndFocus() {
-  if (isSheet()) return;
-  state.cities.push(newCity("c" + uid(), "")); fillDefaults(); save(); renderCities();
-  const rows = $("#cities").querySelectorAll("tr"), inp = rows[rows.length - 1].querySelector("input");
+  if (isSheet() && !isScript()) return;
+  const c = newCity("c" + uid(), "");
+  if (isScript()) { c.id = "n-" + uid(); c.key = c.id; c.incomplete = true; }
+  state.cities.push(c); fillDefaults(); save(); renderCities();
+  const rows = $("#cities").querySelectorAll("tr[data-cid]"), inp = rows[rows.length - 1].querySelector("input");
   if (inp) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
 }
 $("#addCity").onclick = addCityAndFocus;
@@ -2359,13 +2445,17 @@ function saveFile(ctx, folder, name, data, cityId) {
 const MIME = { png: "image/png", jpg: "image/jpeg", pdf: "application/pdf" };
 
 /* ------------------------------------------------------------ foglio Google */
-/* Le città possono arrivare da un foglio Google condiviso con «Chiunque abbia il link» (colonne Città, Ore, Piazza).
-   Il foglio si legge direttamente dal browser. Per sapere cosa è già stato fatto, quando parte il download di una città
-   se ne salva lo stato (ore, piazza e modelli): alla lettura successiva si rifanno solo le città nuove o cambiate. */
+/* Le città possono arrivare da un foglio Google, in due modi:
+   · «solo lettura»: basta il link (condiviso con «Chiunque abbia il link»); la memoria di cosa è già stato fatto sta nel browser;
+   · «completa»: tramite lo script collegato al foglio (vedi apps-script.gs) si può anche aggiungere, modificare ed eliminare
+     le città da qui, e «fatta» si salva nel foglio, quindi è condiviso tra telefono e PC.
+   Colonne: Città, Ore, Piazza (riconosciute dalle intestazioni). */
 const isSheet = () => state.source === "sheet";
+const isScript = () => isSheet() && state.sheetMode === "script";
 const sp = x => String(x || "").trim().replace(/\s+/g, " ");
-let sheetError = "";
+let sheetError = "", sheetBusy = false, lastRefresh = 0, sheetChoice = "script";
 
+/* ---- lettura da link ---- */
 function parseSheetLink(raw) {
   raw = String(raw || "").trim();
   const gid = (raw.match(/[#&?]gid=(\d+)/) || [])[1] || "";
@@ -2428,28 +2518,214 @@ function sheetEntries(rows) {
   return rows.slice(at + 1).map(r => ({ city: sp(r[map.city]), ora: fixOra(sp(r[map.ora])), piazza: sp(r[map.piazza]) }));
 }
 
-/* Cosa si genererebbe: righe senza ora o piazza saltate; città ripetute con gli stessi dati unite in una;
-   con dati diversi restano entrambe (con nomi di file distinti: milano, milano-2…). */
+/* Righe senza ora o piazza: restano visibili ma incomplete (non si generano). Righe identiche: ne resta una.
+   Con dati diversi restano entrambe (file: nome, nome-2…). */
 function planSheet(entries) {
-  const incomplete = [], groups = new Map();
+  const seen = new Set(), cnt = new Map(), list = [], identical = [];
+  let inc = 0;
   for (const e of entries) {
     if (!e.city) continue;
-    if (!e.ora || !e.piazza) { incomplete.push(e.city); continue; }
     const k = slug(e.city);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(e);
+    if (!e.ora || !e.piazza) { list.push({ key: `${k}~i${++inc}`, name: e.city, ora: e.ora, piazza: e.piazza, incomplete: true }); continue; }
+    const sig = `${k}|${e.ora}|${e.piazza}`;
+    if (seen.has(sig)) { if (!identical.includes(e.city)) identical.push(e.city); continue; }
+    seen.add(sig);
+    const n = (cnt.get(k) || 0) + 1; cnt.set(k, n);
+    list.push({ key: n > 1 ? `${k}-${n}` : k, name: e.city, ora: e.ora, piazza: e.piazza, incomplete: false });
   }
-  const list = [], identical = [], conflicts = [];
-  for (const [k, g] of groups) {
-    const uniq = [];
-    for (const e of g) if (!uniq.some(u => u.ora === e.ora && u.piazza === e.piazza)) uniq.push(e);
-    if (g.length > uniq.length) identical.push(g[0].city);
-    if (uniq.length > 1) conflicts.push({ city: g[0].city, rows: uniq.map(u => ({ ora: u.ora, piazza: u.piazza })) });
-    uniq.forEach((e, i) => list.push({ key: i ? `${k}-${i + 1}` : k, name: e.city, ora: e.ora, piazza: e.piazza }));
-  }
-  return { list, incomplete, identical, conflicts };
+  return { list, identical };
 }
 
+async function refreshLink() {
+  const link = parseSheetLink(state.sheetUrl);
+  if (!link) throw new Error("il link non sembra quello di un foglio Google");
+  const plan = planSheet(sheetEntries(parseCsvText(await fetchSheetCsv(link))));
+  state.sheetId = link.id + (link.gid ? "#" + link.gid : "");
+  const old = new Map(state.cities.map(c => [c.id, c]));
+  state.cities = plan.list.map(r => {                      // stesso id = stesse versioni del PSD scelte per quella città
+    const c = old.get("s-" + r.key) || newCity("s-" + r.key, r.name);
+    return Object.assign(c, { name: r.name, ora: r.ora, piazza: r.piazza, key: r.key, incomplete: r.incomplete, texts: {}, applied: {} });
+  });
+  fillDefaults();
+  state.sheetMeta = { at: Date.now(), identical: plan.identical };
+  save();
+}
+
+/* ---- lettura e scrittura tramite lo script ---- */
+function parseScriptCode(raw) {
+  const m = String(raw || "").replace(/\s+/g, "").match(/^(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)#(\S+)$/);
+  return m ? { url: m[1], token: m[2] } : null;
+}
+
+/* Tutte le richieste sono POST con testo semplice (il browser non fa la richiesta preliminare) e la parola segreta nel corpo. */
+async function scriptCall(payload, ms = 40000) {
+  const sc = state.script;
+  if (!sc) throw new Error("manca il codice di collegamento");
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(sc.url, { method: "POST", redirect: "follow", credentials: "omit", signal: ctrl.signal,
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ token: sc.token, ...payload }) });
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error(/^\s*<(!doctype|html)/i.test(text) ? "lo script non risponde con dati (distribuzione non per «Chiunque» o da aggiornare)" : "risposta dello script non riconosciuta"); }
+    if (!data.ok) throw new Error(data.error || "errore dello script");
+    return data;
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("nessuna risposta dallo script");
+    if (e instanceof TypeError) throw new Error("non riesco a raggiungere lo script (rete assente o protezioni del browser)");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
+const parseDone = txt => { try { const o = JSON.parse(txt); return o && typeof o === "object" ? o : null; } catch (e) { return null; } };
+
+async function refreshScript() {
+  await flushNow();                                        // prima le modifiche fatte qui, poi si rilegge
+  const data = await scriptCall({ action: "list" });
+  state.sheetId = "script";
+  const gone = new Set(state.pendingDeletes), old = new Map(state.cities.filter(c => c.rowId).map(c => [c.rowId, c]));
+  const keepLocal = state.cities.filter(c => !c.rowId && c.pendingAdd);     // appena aggiunte, non ancora scritte
+  const seen = new Set(), list = [], identical = [];
+  for (const r of data.rows) {
+    if (gone.has(r.id)) continue;
+    const c = old.get(r.id) || newCity("s-" + r.id, r.city), d = c.dirty || {};
+    const name = d.city ? c.name : sp(r.city), ora = d.ora ? c.ora : fixOra(sp(r.ora)), piazza = d.piazza ? c.piazza : sp(r.piazza);
+    const incomplete = !(name && ora && piazza);
+    if (!incomplete && !Object.keys(d).length) {           // righe identiche: se ne lascia una e le altre si eliminano dal foglio
+      const sig = `${slug(name)}|${ora}|${piazza}`;
+      if (seen.has(sig)) { state.pendingDeletes.push(r.id); if (!identical.includes(name)) identical.push(name); continue; }
+      seen.add(sig);
+    }
+    list.push(Object.assign(c, { rowId: r.id, key: r.id, name, ora, piazza, incomplete, doneInfo: parseDone(r.done), texts: {}, applied: {} }));
+  }
+  state.cities = list.concat(keepLocal);
+  fillDefaults();
+  state.sheetMeta = { at: Date.now(), identical };
+  if (identical.length) toast(`${identical.join(", ")}: scritta più volte con gli stessi dati, ne ho lasciata una.`, 6000);
+  save();
+  if (state.pendingDeletes.length) scheduleFlush(300);
+}
+
+async function refreshSheet() {
+  if (isScript()) await refreshScript(); else await refreshLink();
+  lastRefresh = Date.now();
+  safeRender();
+}
+
+/* Scritture nel foglio: si accumulano e partono insieme in una richiesta sola (lo script impiega circa 2 secondi a richiesta). */
+let flushTimer = null, flushing = false, flushAgain = false, needRender = false;
+function scheduleFlush(ms = 700) { if (!isScript()) return; clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); }
+const doneText = c => c.doneInfo ? JSON.stringify(c.doneInfo) : "";
+const fieldsOf = c => ({ city: c.name, ora: c.ora, piazza: c.piazza });
+
+function buildOps() {
+  const items = [];
+  for (const c of state.cities) {
+    if (!c.rowId) {
+      if (c.pendingAdd && (c.name.trim() || c.ora.trim() || c.piazza.trim()))
+        items.push({ kind: "add", c, snap: fieldsOf(c), doneSnap: doneText(c), op: { action: "add", ...fieldsOf(c), done: doneText(c) || undefined } });
+      continue;
+    }
+    const keys = Object.keys(c.dirty || {}).filter(k => c.dirty[k]);
+    if (keys.length) {
+      const f = fieldsOf(c), snap = {}, op = { action: "update", id: c.rowId };
+      for (const k of keys) { op[k] = f[k]; snap[k] = f[k]; }
+      items.push({ kind: "update", c, snap, op });
+    }
+    if (c.doneDirty) items.push({ kind: "done", c, doneSnap: doneText(c), op: { action: "setDone", id: c.rowId, done: doneText(c) } });
+  }
+  for (const id of state.pendingDeletes) items.push({ kind: "delete", id, op: { action: "delete", id } });
+  return items;
+}
+
+function applyResult(it, r) {
+  const c = it.c;
+  if (it.kind === "delete") { if (r.ok) state.pendingDeletes = state.pendingDeletes.filter(x => x !== it.id); return; }
+  if (!r.ok) {
+    if (/non trovata/.test(r.error || "")) {               // eliminata dal foglio da qualcun altro
+      state.cities = state.cities.filter(x => x !== c); needRender = true;
+      toast(`«${c.name || "Una città"}» è stata eliminata dal foglio da un altro.`, 6000);
+    } else setSync(c, "error", r.error);
+    return;
+  }
+  c.dirty = c.dirty || {};
+  const same = k => fieldsOf(c)[k] === it.snap[k];
+  if (it.kind === "add") {
+    c.rowId = r.row.id; c.key = r.row.id; c.pendingAdd = false; c.dirty = {};
+    for (const k of Object.keys(it.snap)) if (!same(k)) c.dirty[k] = true;
+    if (doneText(c) === it.doneSnap) c.doneDirty = false;
+  } else if (it.kind === "update") {
+    for (const k of Object.keys(it.snap)) if (same(k)) delete c.dirty[k];
+  } else if (doneText(c) === it.doneSnap) c.doneDirty = false;
+  setSync(c, Object.keys(c.dirty).length || c.doneDirty ? "saving" : "");
+}
+
+async function flush() {
+  if (!isScript()) return;
+  clearTimeout(flushTimer);
+  if (flushing) { flushAgain = true; return; }
+  const items = buildOps();
+  if (!items.length) return;
+  flushing = true;
+  items.forEach(it => it.c && setSync(it.c, "saving"));
+  let failed = false;
+  try {
+    const data = await scriptCall({ action: "batch", ops: items.map(i => i.op) });
+    items.forEach((it, i) => applyResult(it, (data.results || [])[i] || { ok: false, error: "nessuna risposta" }));
+  } catch (e) {
+    failed = true;
+    items.forEach(it => it.c && setSync(it.c, "error", e.message));
+  } finally { flushing = false; save(); }
+  if (flushAgain && !failed) scheduleFlush(100);
+  flushAgain = false;
+  if (needRender) { needRender = false; safeRender(); }
+}
+
+async function flushNow() {
+  clearTimeout(flushTimer);
+  for (let i = 0; i < 3; i++) {
+    while (flushing) await sleep(100);
+    if (!buildOps().length) return;
+    await flush();
+  }
+  while (flushing) await sleep(100);
+}
+
+/* Ridisegnare la griglia mentre si sta scrivendo (o si passa da una casella all'altra con Tab) farebbe perdere il cursore:
+   il ridisegno aspetta che il cursore sia uscito dalla griglia. */
+let renderLater = false, renderTimer = null;
+const focusInGrid = () => { const a = document.activeElement; return !!(a && a !== document.body && a.closest && a.closest("#cities")); };
+function settleRender() { if (!renderLater || focusInGrid()) return; renderLater = false; renderCities(); }
+function safeRender() { renderLater = true; clearTimeout(renderTimer); renderTimer = setTimeout(settleRender, 150); }
+document.addEventListener("focusout", () => { if (renderLater) { clearTimeout(renderTimer); renderTimer = setTimeout(settleRender, 150); } });
+
+/* Eliminare: la città sparisce subito, l'eliminazione nel foglio parte dopo 6 secondi; «Annulla» la riporta com'era. */
+let undoSlot = null;
+function deleteSheetCity(c) {
+  commitUndo();
+  const idx = state.cities.indexOf(c);
+  if (idx < 0) return;
+  state.cities.splice(idx, 1); save(); renderCities();
+  undoSlot = { c, idx, timer: setTimeout(commitUndo, 6000) };
+  $("#undoMsg").textContent = `${c.name || "Città"} eliminata`; $("#undo").hidden = false;
+}
+function commitUndo() {
+  if (!undoSlot) return;
+  const { c, timer } = undoSlot;
+  clearTimeout(timer); undoSlot = null; $("#undo").hidden = true;
+  if (c.rowId && !state.pendingDeletes.includes(c.rowId)) { state.pendingDeletes.push(c.rowId); save(); scheduleFlush(300); }
+}
+function undoDelete() {
+  if (!undoSlot) return;
+  const { c, idx, timer } = undoSlot;
+  clearTimeout(timer); undoSlot = null; $("#undo").hidden = true;
+  state.cities.splice(Math.min(idx, state.cities.length), 0, c); save(); renderCities();
+}
+$("#undoBtn").onclick = undoDelete;
+window.addEventListener("pagehide", commitUndo);
+
+/* ---- sorgente: manuale o foglio ---- */
 function enterSheetMode() { state.stash = state.cities; state.cities = []; state.source = "sheet"; }
 function leaveSheetMode() {
   state.cities = state.stash.length ? state.stash : [newCity("c" + uid(), "")];
@@ -2457,36 +2733,25 @@ function leaveSheetMode() {
   fillDefaults();
 }
 
-/* Rilegge il foglio e ricostruisce le città (stesso id = stesse versioni del PSD scelte per quella città). */
-async function refreshSheet() {
-  const link = parseSheetLink(state.sheetUrl);
-  if (!link) throw new Error("il link non sembra quello di un foglio Google");
-  const plan = planSheet(sheetEntries(parseCsvText(await fetchSheetCsv(link))));
-  state.sheetId = link.id + (link.gid ? "#" + link.gid : "");
-  const old = new Map(state.cities.map(c => [c.id, c]));
-  state.cities = plan.list.map(r => {
-    const c = old.get("s-" + r.key) || newCity("s-" + r.key, r.name);
-    return Object.assign(c, { name: r.name, ora: r.ora, piazza: r.piazza, key: r.key, texts: {}, applied: {} });
-  });
-  fillDefaults();
-  state.sheetMeta = { at: Date.now(), incomplete: plan.incomplete, identical: plan.identical, conflicts: plan.conflicts };
-  save(); renderCities();
-  return plan;
-}
-
-async function connectSheet(url) {
-  const prevUrl = state.sheetUrl, was = isSheet();
-  state.sheetUrl = url.trim();
+async function connectSheet(raw, mode) {
+  const prev = { url: state.sheetUrl, script: state.script, mode: state.sheetMode }, was = isSheet();
+  if (mode === "script") {
+    const code = parseScriptCode(raw);
+    if (!code) throw new Error("il codice non è valido: deve avere la forma indirizzo#parola-segreta");
+    state.script = code;
+  } else state.sheetUrl = raw.trim();
+  state.sheetMode = mode;
   try {
     if (!was) enterSheetMode();
     await refreshSheet();
   } catch (e) {
     if (!was) leaveSheetMode();
-    state.sheetUrl = prevUrl;
+    state.sheetUrl = prev.url; state.script = prev.script; state.sheetMode = prev.mode;
     throw e;
   }
 }
 
+/* ---- cosa è già stato fatto ---- */
 /* Impronta di ogni modello: nome e dimensione del PSD, formato e livello scelto. Non c'è la data del file, che cambia da un
    dispositivo all'altro anche con lo stesso file. Si confrontano solo i modelli caricati in quel momento: finché i PSD non sono
    stati scelti (ad esempio appena riaperta la pagina) contano solo ora e piazza. */
@@ -2500,8 +2765,10 @@ function modelSigs() {
   }
   return out;
 }
+const doneRecord = c => isScript() ? c.doneInfo : ((state.sheetDone || {})[state.sheetId] || {})[c.key];
 function cityStatus(c) {
-  const d = ((state.sheetDone || {})[state.sheetId] || {})[c.key];
+  if (c.incomplete) return "incomplete";
+  const d = doneRecord(c);
   if (!d) return "new";
   if (d.o !== c.ora || d.p !== c.piazza) return "changed";
   if (typeof d.m !== "object" || !d.m) return "done";               // memoria di una versione precedente: solo ora e piazza
@@ -2509,23 +2776,44 @@ function cityStatus(c) {
   return Object.keys(cur).every(name => d.m[name] === cur[name]) ? "done" : "changed";     // modello cambiato o aggiunto → da rifare
 }
 function markDone(list) {
-  const sigs = modelSigs(), memo = (state.sheetDone[state.sheetId] = state.sheetDone[state.sheetId] || {});
+  const sigs = modelSigs();
+  if (isScript()) {
+    for (const c of list) { c.doneInfo = { o: c.ora, p: c.piazza, m: sigs }; c.doneDirty = true; }
+    save(); scheduleFlush(100); return;
+  }
+  const memo = (state.sheetDone[state.sheetId] = state.sheetDone[state.sheetId] || {});
   for (const c of list) memo[c.key] = { o: c.ora, p: c.piazza, m: sigs };
   save();
+}
+function redoCity(c) {                                              // un clic sul tag «fatta»: la città torna da fare
+  if (isScript()) { c.doneInfo = null; c.doneDirty = true; save(); scheduleFlush(300); }
+  else { const memo = (state.sheetDone || {})[state.sheetId]; if (memo) delete memo[c.key]; save(); }
+  renderCities();
+}
+
+/* Avvisi: righe incomplete e città ripetute (con gli stessi dati o con dati diversi). */
+function sheetAnalysis() {
+  const groups = new Map();
+  for (const c of state.cities) if (!c.incomplete && c.name.trim()) { const k = slug(c.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+  return {
+    incomplete: [...new Set(state.cities.filter(c => c.incomplete && c.name.trim()).map(c => c.name))],
+    conflicts: [...groups.values()].filter(g => g.length > 1 && g.some(x => x.ora !== g[0].ora || x.piazza !== g[0].piazza)),
+    identical: isScript() ? [] : ((state.sheetMeta && state.sheetMeta.identical) || []),
+  };
 }
 
 function renderSheetBox() {
   const on = isSheet();
-  document.body.classList.toggle("sheet", on);
+  document.body.classList.toggle("sheet", on); document.body.classList.toggle("sheetrw", isScript());
   $("#sheetOff").hidden = on;
   $("#sheetRefresh").hidden = !on; $("#sheetOffBtn").hidden = !on;
   $("#sheetErr").hidden = !sheetError;
   $("#sheetErr").textContent = sheetError ? `Non riesco a leggere il foglio: ${sheetError}.${on ? " Uso l'ultima copia salvata." : ""}` : "";
   if (!on) { $("#sheetOn").hidden = true; return; }
-  const m = state.sheetMeta || {}, notes = [];
-  const list = a => a.slice(0, 8).join(", ") + (a.length > 8 ? "…" : "");
-  if ((m.incomplete || []).length) notes.push(h("li", {}, `Informazioni mancanti: ${list(m.incomplete)}`));
-  const reps = [...(m.identical || []).map(n => h("span", {}, n)), ...(m.conflicts || []).map(k => h("span", { class: "err" }, `${k.city} (dati diversi)`))];
+  const a = sheetAnalysis(), notes = [];
+  const list = x => x.slice(0, 8).join(", ") + (x.length > 8 ? "…" : "");
+  if (a.incomplete.length) notes.push(h("li", {}, `Informazioni mancanti: ${list(a.incomplete)}`));
+  const reps = [...a.identical.map(n => h("span", {}, n)), ...a.conflicts.map(g => h("span", { class: "err" }, `${g[0].name} (dati diversi)`))];
   if (reps.length) notes.push(h("li", {}, "Ripetizioni: ", reps.flatMap((x, i) => i ? [", ", x] : [x])));
   $("#sheetNotes").replaceChildren(...notes);
   $("#sheetOn").hidden = !notes.length;
@@ -2543,17 +2831,42 @@ function askConfirm(title, lines, okLabel = "Genera") {
   });
 }
 
+/* ---- pulsanti ---- */
+function paintSeg() {
+  const sc = sheetChoice === "script";
+  $("#segScript").setAttribute("aria-pressed", String(sc)); $("#segLink").setAttribute("aria-pressed", String(!sc));
+  $("#sheetUrl").placeholder = sc ? "Codice di collegamento (indirizzo#parola-segreta)" : "Link del foglio Google (condiviso con «Chiunque abbia il link»)";
+  $("#sheetHint").textContent = sc ? "Nel foglio: menu Generatore → Mostra codice di collegamento." : "Sola lettura: le città si aggiungono e si tolgono nel foglio.";
+  $("#sheetUrl").value = sc ? (state.script ? `${state.script.url}#${state.script.token}` : "") : (state.sheetUrl || "");
+}
 async function sheetAction(fn) {
+  if (sheetBusy) return;
+  sheetBusy = true;
   for (const id of ["#sheetGo", "#sheetRefresh", "#sheetOffBtn"]) $(id).disabled = true;
   $("#sheetRefresh").classList.add("spin");
   try { await fn(); sheetError = ""; }
   catch (e) { sheetError = e.message; }
-  finally { $("#sheetRefresh").classList.remove("spin"); for (const id of ["#sheetGo", "#sheetRefresh", "#sheetOffBtn"]) $(id).disabled = false; renderCities(); }
+  finally {
+    sheetBusy = false; $("#sheetRefresh").classList.remove("spin");
+    for (const id of ["#sheetGo", "#sheetRefresh", "#sheetOffBtn"]) $(id).disabled = false;
+    safeRender();
+  }
 }
-$("#sheetGo").onclick = () => { if ($("#sheetUrl").value.trim()) sheetAction(() => connectSheet($("#sheetUrl").value)); };
+$("#segScript").onclick = () => { sheetChoice = "script"; paintSeg(); };
+$("#segLink").onclick = () => { sheetChoice = "link"; paintSeg(); };
+$("#sheetGo").onclick = () => { const v = $("#sheetUrl").value.trim(); if (v) sheetAction(() => connectSheet(v, sheetChoice)); };
 $("#sheetUrl").addEventListener("keydown", e => { if (e.key === "Enter") $("#sheetGo").click(); });
 $("#sheetRefresh").onclick = () => sheetAction(() => refreshSheet());
-$("#sheetOffBtn").onclick = () => { leaveSheetMode(); sheetError = ""; save(); renderCities(); };
+$("#sheetOffBtn").onclick = async () => {
+  commitUndo();
+  if (isScript()) { try { await flushNow(); } catch (e) {} }          // prima le modifiche ancora da scrivere
+  leaveSheetMode(); sheetError = ""; paintSeg(); save(); renderCities();
+};
+/* Tornando sulla pagina il foglio si rilegge da solo (se è passato un po'). */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !isSheet() || sheetBusy || running || preparing || session || Date.now() - lastRefresh < 20000) return;
+  sheetAction(() => refreshSheet());
+});
 
 let preparing = false;
 $("#run").onclick = async () => {
@@ -2595,12 +2908,16 @@ $("#run").onclick = async () => {
       !confirm("La cartella dei font non è attiva (premi «Riattiva accesso» nel riquadro Font). Generare senza caricare i font?")) return;
 
   const sheet = isSheet();
-  const cities = state.cities.filter(c => c.name.trim() && (!sheet || cityStatus(c) !== "done"));
-  if (sheet && !cities.length) { alert("Tutte le città del foglio risultano già fatte: non c'è niente da generare."); return; }
-  const meta = sheet ? (state.sheetMeta || {}) : {};
-  const conflicts = (meta.conflicts || []).filter(k => cities.some(c => slug(c.name) === slug(k.city)));
+  const cities = state.cities.filter(c => c.name.trim() && (!sheet || !["done", "incomplete"].includes(cityStatus(c))));
+  if (sheet && !cities.length) { alert("Non c'è niente da generare: le città del foglio sono già fatte oppure incomplete."); return; }
+  const an = sheet ? sheetAnalysis() : { incomplete: [], conflicts: [], identical: [] };
+  const conflicts = an.conflicts.filter(g => g.some(c => cities.includes(c)));
   if (conflicts.length && !(await askConfirm("Città ripetute con dati diversi",
-      [...conflicts.map(k => `${k.city}: ${k.rows.map(r => `${r.ora}, ${r.piazza}`).join("  |  ")}`), "Si generano tutte le versioni (file: nome, nome-2…). Continuare?"]))) return;
+      [...conflicts.map(g => `${g[0].name}: ${g.map(c => `${c.ora}, ${c.piazza}`).join("  |  ")}`), "Si generano tutte le versioni (file: nome, nome-2…). Continuare?"]))) return;
+  if (sheet) {                                                      // nomi dei file: nome, nome-2… per le città con lo stesso nome
+    const n = {};
+    for (const c of cities) { const k = slug(c.name); n[k] = (n[k] || 0) + 1; c.fileSlug = n[k] > 1 ? `${k}-${n[k]}` : k; }
+  }
   const jobs = [];
   for (const t of state.templates) for (const c of cities) if (isFilled(c, t)) jobs.push({ t, c });
   if (!jobs.length) { alert("Non c'è niente da generare: scrivi almeno un testo diverso da quello del PSD."); return; }
@@ -2617,9 +2934,9 @@ $("#run").onclick = async () => {
   if (sheet) {
     const n = { new: 0, changed: 0 }; cities.forEach(c => n[cityStatus(c)]++);
     log(`Foglio: ${cities.length} città da generare (${n.new} nuove, ${n.changed} modificate); le altre sono già fatte.`);
-    if ((meta.incomplete || []).length) log(`ℹ Saltate perché senza ora o piazza: ${meta.incomplete.join(", ")}.`);
-    (meta.identical || []).forEach(name => log(`ℹ Città ripetuta con gli stessi dati: ${name}. Se ne genera una sola.`));
-    (meta.conflicts || []).forEach(k => log(`⚠ Città ripetuta con dati diversi: ${k.city} (${k.rows.map(r => `${r.ora}, ${r.piazza}`).join(" | ")}).`, "err"));
+    if (an.incomplete.length) log(`ℹ Saltate perché senza ora o piazza: ${an.incomplete.join(", ")}.`);
+    an.identical.forEach(name => log(`ℹ Città ripetuta con gli stessi dati: ${name}. Se ne genera una sola.`));
+    an.conflicts.forEach(g => log(`⚠ Città ripetuta con dati diversi: ${g[0].name} (${g.map(c => `${c.ora}, ${c.piazza}`).join(" | ")}).`, "err"));
   }
 
   try {
@@ -2666,7 +2983,7 @@ $("#run").onclick = async () => {
               const data = await exportDoc(fmt === "jpg" ? "jpg:0.95" : fmt);
               const folder = clean(c.name);
               const base = clean(files[t.id].name.replace(/\.[^.]+$/, ""));
-              const fname = `${base}-${isSheet() && c.key ? c.key : slug(c.name)}.${fmt}`.toLowerCase();
+              const fname = `${base}-${isSheet() && c.fileSlug ? c.fileSlug : slug(c.name)}.${fmt}`.toLowerCase();
               saveFile(ctx, folder, fname, data, c.id);
               done++; $("#prog").value = done + failed;
               log(`✓ ${folder}/${fname}  (${Math.round(data.length / 1024)} KB)`, "ok");
@@ -2709,10 +3026,10 @@ $("#run").onclick = async () => {
 
 /* ------------------------------------------------------------ avvio */
 setView("center");
-$("#sheetUrl").value = state.sheetUrl || "";
+sheetChoice = state.sheetMode === "link" && state.sheetUrl ? "link" : "script"; paintSeg();
 renderTemplates();
 renderCities();
-if (isSheet() && state.sheetUrl) refreshSheet().catch(e => { sheetError = e.message; renderSheetBox(); });     // foglio collegato: si rilegge all'apertura
+if (isSheet()) refreshSheet().catch(e => { sheetError = e.message; renderSheetBox(); });     // foglio collegato: si rilegge all'apertura
 startPhotopea();                                                   // Photopea parte subito, nascosto
 ppExclusive(async () => { try { await ensureQuiet(); await syncFontsInner(); } catch (e) {} });
 </script>
