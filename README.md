@@ -23,32 +23,16 @@ Scorciatoie: `Ctrl+N` nuova città, `Ctrl+Maiusc+N` nuovo modello, `Ctrl+D` gene
 
 ## Collegare un foglio Google (facoltativo)
 
-Nella scatola Città puoi collegare un foglio Google. Nella prima riga servono le intestazioni **Città**, **Ore** e **Piazza** (in qualsiasi ordine).
-Ci sono due modi:
+Nella scatola Città puoi incollare il link di un foglio Google condiviso con «Chiunque abbia il link» (basta la sola lettura).
+Nella prima riga servono le intestazioni **Città**, **Ore** e **Piazza** (in qualsiasi ordine). Il foglio non viene mai modificato dal generatore.
 
-- **Solo lettura (link):** incolli il link del foglio, condiviso con «Chiunque abbia il link». Le città si aggiungono e si tolgono nel foglio; il generatore le legge. La memoria di cosa è già stato fatto sta nel browser.
-- **Completa (script):** un piccolo script collegato al foglio permette anche di aggiungere, modificare ed eliminare le città dal generatore, e salva nel foglio cosa è già stato fatto (quindi lo vedi uguale da telefono e PC).
-
-### Installare lo script (una volta sola)
-
-1. Nel foglio: **Estensioni → Apps Script**. Cancella il contenuto e incolla `apps-script.gs`.
-2. In cima allo script cambia `TOKEN` con una parola segreta lunga (almeno 20 caratteri) e salva.
-3. **Distribuisci → Nuova distribuzione → App web**. «Esegui come»: **Me**. «Chi ha accesso»: **Chiunque**.
-4. Alla richiesta di autorizzazione: «Avanzate» → «Vai a …» → Consenti. È il tuo stesso script e vede solo questo foglio.
-5. Ricarica il foglio: compare il menu **Generatore → Mostra codice di collegamento**. Copia il codice e incollalo nel generatore (modalità «Completa»).
-
-Se in seguito modifichi lo script devi creare una nuova versione della distribuzione. Lo script aggiunge al foglio due colonne nascoste, **Fatta** e **ID**: non vanno toccate.
-L'indirizzo dello script e la parola segreta restano solo nel browser di chi li incolla, non nel codice.
-
-### Come funziona
-
-- Il foglio viene riletto a ogni apertura, prima di ogni generazione e quando torni sulla pagina.
-- Nella modalità completa le modifiche si vedono subito e si salvano nel foglio dopo un istante. Eliminando una città compare «Annulla» per qualche secondo.
-- Le città senza ora o piazza restano visibili con il bordo rosso e non vengono generate.
-- Una città ripetuta con gli stessi dati viene unita (nella modalità completa le righe in più si eliminano dal foglio). Se i dati sono diversi, appare una scatola unica con la ✕ su ogni versione, per eliminare quella sbagliata. Se le lasci entrambe, i file si chiamano `nome` e `nome-2`.
-- Una città risulta «fatta» quando è partito il suo download: alla generazione successiva si rifanno solo le città nuove e quelle con ora, piazza o modelli cambiati. Un clic sul tag «fatta» la rimette da fare.
-- La freccia circolare rilegge il foglio, la catena spezzata lo scollega e torna alle città scritte a mano (non si perde niente).
-- Negli orari il punto diventa due punti (8.30 → 8:30).
+- Il foglio viene riletto a ogni apertura, prima di ogni generazione e quando torni sulla pagina. La freccia circolare lo rilegge subito.
+- Le righe senza ora o piazza restano visibili con il bordo rosso e non vengono generate.
+- Una città ripetuta con gli stessi dati viene unita. Se i dati sono diversi, appare una scatola unica con la ✕ su ogni versione, per togliere quella sbagliata. Se le lasci entrambe, i file si chiamano `nome` e `nome-2`.
+- Con **+ Città** aggiungi città che nel foglio non ci sono; con la ✕ (o Alt+W) nascondi una riga del foglio. Sono cambiamenti solo di questo browser: restano anche dopo aver riletto il foglio. Eliminando o nascondendo compare «Annulla» per qualche secondo, e le righe nascoste si possono rimostrare con «Mostra di nuovo». Se nel foglio una riga nascosta viene modificata, ricompare.
+- Una città risulta «fatta» quando è partito il suo download: alla generazione successiva si rifanno solo le città nuove e quelle con ora, piazza o modelli cambiati. Un clic sul tag «fatta» la rimette da fare. Questa memoria sta nel browser e vale per quel foglio, quindi telefono e PC non la condividono.
+- La catena spezzata scollega il foglio e torna alle città scritte a mano (non si perde niente).
+- Negli orari il punto diventa due punti (8.30 → 8:30), anche per le città scritte a mano.
 
 **Download multipli:** se il browser chiede conferma a ogni download, consenti al sito di scaricare più file senza chiedere
 (per esempio in Brave o Chrome: impostazioni del sito, «Download automatici»). Altrimenti un file bloccato risulterebbe comunque «fatto».
