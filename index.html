@@ -436,7 +436,7 @@ const previews = {};     // id modello -> { canvas, w, h } oppure { error }
 /* ---------------------------------------------------- lettura livelli PSD */
 const NEED_MORE = new Error("servono più dati");
 const TXT_PAT = new TextEncoder().encode("Txt TEXT");
-const normText = s => String(s).replace(/\u0000/g, "").replace(/\r\n|\n/g, "\r").replace(/\s+$/, "");
+const normText = s => String(s).replace(/\u0000/g, "").replace(/\r\n|\n|\u0003/g, "\r").replace(/\s+$/, "");
 
 function indexOfBytes(u8, pat) {
   outer: for (let i = 0; i <= u8.length - pat.length; i++) {
@@ -469,7 +469,8 @@ function engineCaps(blk) {
   return on * 2 > tot;
 }
 
-/* Nomi PostScript dei font elencati nei dati del testo (FontSet). */
+/* Nomi PostScript dei font usati dal testo, dal più usato. Il FontSet elenca anche font che il testo non usa:
+   quelli veri sono gli indici «/Font n» dentro StyleRun. */
 function fontNamesFromEngine(blk, utf16) {
   const str = engineString(blk);
   const j = str.indexOf("/FontSet");
@@ -477,14 +478,25 @@ function fontNamesFromEngine(blk, utf16) {
   const end = str.indexOf("]", j);
   const seg = str.slice(j, end < 0 ? undefined : end);
   const re = /\/Name \(\xfe\xff((?:[^\\)]|\\[\s\S])*)\)/g;
-  const out = [];
+  const set = [];
   let m;
   while ((m = re.exec(seg))) {
     const raw = m[1].replace(/\\([\s\S])/g, "$1");
-    const name = utf16.decode(Uint8Array.from(raw, c => c.charCodeAt(0)));
-    if (name && name !== "AdobeInvisFont" && name !== "MyriadPro-Regular" && !out.includes(name)) out.push(name);
+    set.push(utf16.decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
   }
-  return out;
+  const a = str.indexOf("/StyleRun"), b = a < 0 ? -1 : str.indexOf("/RunLengthArray", a);
+  const used = new Map();                                      // nome -> caratteri scritti con quel font
+  if (b >= 0) {
+    const ids = [...str.slice(a, b).matchAll(/\/Font (\d+)/g)].map(x => +x[1]);
+    const lm = /\/RunLengthArray \[([^\]]*)\]/.exec(str.slice(b));
+    const lens = lm ? lm[1].trim().split(/\s+/).map(Number) : [];
+    ids.forEach((id, i) => {
+      const name = set[id];
+      if (name && name !== "AdobeInvisFont") used.set(name, (used.get(name) || 0) + (lens.length === ids.length ? lens[i] : 1));
+    });
+  }
+  if (used.size) return [...used.keys()].sort((x, y) => used.get(y) - used.get(x));
+  return [...new Set(set)].filter(n => n && n !== "AdobeInvisFont" && n !== "MyriadPro-Regular");
 }
 
 /* Legge i record dei livelli (dal basso verso l'alto) e restituisce i livelli di testo, dall'alto verso il basso. */
@@ -955,10 +967,21 @@ function minion3Substitute(psName) {
   return cands.find(f => styleKey(styleOf(f)) === want)
       || cands.find(f => styleKey(styleOf(f)).split("|").slice(0, 2).join("|") === want.split("|").slice(0, 2).join("|") && !styleKey(styleOf(f)).split("|")[2]) || null;
 }
+/* Nome ridotto all'essenziale: toglie le sigle che cambiano da un'edizione all'altra (LT, Std, MT, Rg, Regular…).
+   Il peso e il corsivo restano: Light non diventa mai Regular. */
+const coreName = s => String(s || "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+  .split(/[^A-Za-z0-9]+/).filter(w => !/^(LT|MT|Std|STD|Rg|RG|[Rr]egular|[Rr]oman)$/.test(w))
+  .map(w => w === "Lt" ? "light" : w.toLowerCase()).join("");   // «LT» è una sigla, «Lt» vuol dire Light
+function sameCore(f, core) {
+  const names = [f.ps, f.full, f.family && f.style ? f.family + " " + f.style : ""];
+  if (f.source === "folder") names.push(f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, ""));
+  return !!core && names.some(x => coreName(x) === core);
+}
 function matchFont(psName) {
   const n = normName(psName), all = allFonts();
   return all.find(f => f.ps && normName(f.ps) === n)
       || all.find(f => f.source === "folder" && normName(f.name.replace(/^.*\//, "").replace(/\.[^.]+$/, "")) === n)
+      || all.find(f => sameCore(f, coreName(psName)))
       || minion3Substitute(psName) || null;
 }
 /* Se tra i font disponibili c'è quello usato dal livello, lo seleziona (salvo scelta manuale). */
@@ -988,7 +1011,7 @@ async function fontCandidates(L) {
 /* ------------------------------------------------------- scelta del livello */
 /* Un livello è candidato solo se contiene «ore» e anche un luogo (piazza, parco, stazione o via): con solo «ore» non viene scelto. */
 /* «via» conta solo a inizio riga o dopo un trattino («Via Roma»), non dentro una frase come «per via della pioggia». */
-const PLACE_SRC = String.raw`\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n]|[-\u2013\u2014][ \t]*)via\b`;
+const PLACE_SRC = String.raw`\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n\u0003]|[-\u2013\u2014][ \t]*)via\b`;
 function scoreLayer(it) {
   const s = it.text.toLowerCase();
   const hasOre = /\bore(?![a-zà-ü])/.test(s);
@@ -1043,7 +1066,7 @@ function neededFonts(L, t = L) {
 const escRe = str => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TIME_TOK = "[0-9xX]{1,2}(?:[:.][0-9xX]{2})?";
 const TIME_AFTER_ORE = new RegExp("(\\bore\\b[ \\t]*)(" + TIME_TOK + "(?:[ \\t]*[-\u2013\u2014][ \\t]*" + TIME_TOK + ")?)(?![0-9A-Za-z])", "i");
-const PIAZZA_RE = /(?:\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n]|[-\u2013\u2014][ \t]*)via\b)[^\r\n]*?(?=[ \t]*[-\u2013\u2014,|\/][ \t]*\bore\b|[ \t]+\bore\b|[\r\n]|$)/i;   // si ferma prima di «ore» e del trattino che lo precede
+const PIAZZA_RE = /(?:\b(?:piazza|parco|stazione)\b|(?<=^|[\r\n\u0003]|[-\u2013\u2014][ \t]*)via\b)[^\r\n\u0003]*?(?=[ \t]*[-\u2013\u2014,|\/][ \t]*\bore\b|[ \t]+\bore\b|[\r\n\u0003]|$)/i;   // si ferma prima di «ore» e del trattino che lo precede
 /* 8.30 → 8:30 (anche 8,30 e fasce come 8.30-10.00): negli orari il punto o la virgola diventano due punti. */
 function fixOra(s) {
   s = String(s || "").trim();
@@ -1096,11 +1119,17 @@ function defaultTextFor(L, t = L) {
   const it = selectedItem(L, t);
   return it ? it.text.replace(/\r/g, "\n") : "";
 }
+/* Testo salvato ridotto alla sola piazza, mentre nel PSD c'è anche «ore»: lo aveva tagliato un errore, si rifà dal PSD. */
+function lostOre(c, text, original) {
+  const only = String(text).trim();
+  return /\bore\b/i.test(original) && !/\bore\b/i.test(only) && [c.piazza, c.applied && c.applied.piazza].some(p => p && p.trim() === only);
+}
 function fillDefaults() {
   for (const c of state.cities) for (const t of state.templates) {
     if (t.textFrom) continue;
     for (const L of layersOf(t)) {
-      if (c.texts[L.id] === undefined) { const d = defaultTextFor(L, t); if (d) c.texts[L.id] = personalize(c, d); }
+      const d = defaultTextFor(L, t);
+      if (d && (c.texts[L.id] === undefined || lostOre(c, c.texts[L.id], d))) c.texts[L.id] = personalize(c, d);
     }
   }
 }
@@ -1360,7 +1389,7 @@ function isLayerFilled(c, L, t) {
 }
 function isFilled(c, t) { return layersOf(t).some(L => L.sel && isLayerFilled(c, L, t)); }
 function formatText(t, text) {
-  return text.trim().replace(/\r?\n/g, "\r");
+  return text.trim().replace(/\r?\n|\u0003/g, "\r");
 }
 function layerTitle(L, t) {
   const it = selectedItem(L, t);
@@ -1944,7 +1973,7 @@ async function findTextLayer(sel, hint) {
   const r = await ppRun(`
 var HINT = ${JSON.stringify(hintArr)};
 var TN = ${JSON.stringify(sel ? sel.name : "")}, TT = ${JSON.stringify(sel ? normText(sel.text) : "")};
-function norm(s) { return String(s).replace(/\\u0000/g, "").replace(/\\r\\n|\\n/g, "\\r").replace(/\\s+$/, ""); }
+function norm(s) { return String(s).replace(/\\u0000/g, "").replace(/\\r\\n|\\n|\\u0003/g, "\\r").replace(/\\s+$/, ""); }
 var found = [];
 function walk(layers, path) {
   for (var i = 0; i < layers.length; i++) {
