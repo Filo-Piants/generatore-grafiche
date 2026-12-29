@@ -59,7 +59,7 @@
 
   h2 { font-size: 15px; margin: 0 0 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
-  #templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr)); gap: 10px; margin-bottom: 10px; }
+  #templates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
   .tpl { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; container-type: inline-size; }
   /* barra del titolo come una finestra: pallini per trascinare, nome del PSD, chiusura */
   .tplBar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 10px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; }
@@ -68,12 +68,10 @@
   .tplBar .tplClose:hover { background: var(--accent); color: var(--accent-text); }
   .tplBody { padding: 10px; min-width: 0; }
   /* i riquadri non occupano tutto lo schermo: larghezza massima che cresce con il numero di modelli */
-  .cards { margin: 0 auto; width: min(100%, max(900px, calc(230px + var(--n, 2) * 290px), calc(60px + var(--n, 2) * 520px), calc(var(--tw, 460px) + 80px))); }
+  .cards { margin: 0 auto; width: min(100%, 900px); }
   .aa { cursor: default; user-select: none; border: 1px solid var(--line); background: var(--field); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px;
         font-size: 11px; font-weight: 800; letter-spacing: -.5px; line-height: 1; }
   .aa.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  th .colFrom { display: flex; gap: 4px; align-items: center; font-weight: 400; padding: 6px 8px; }
-  th .colFrom select { flex: 1; min-width: 0; padding: 2px 4px; font-size: 12px; }
   .tplGrid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: stretch; }
   .tplRight { display: grid; gap: 8px; align-content: start; min-width: 0; }
   .pv { position: relative; width: 180px; min-height: 230px; border: 1px solid var(--line); border-radius: 6px; background: var(--field);
@@ -116,37 +114,21 @@
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 12px; color: var(--muted); padding: 0 6px 4px 0; font-weight: 600; }
   td { vertical-align: top; padding: 0 6px 10px 0; }
-  /* colonne dei modelli di larghezza fissa: la tabella non si allarga più del necessario */
   #cities { table-layout: fixed; border-collapse: separate; border-spacing: 8px 0; }
-  .layersRow { display: flex; gap: 6px; }
-  .layerCol { flex: 1; min-width: 0; }
   #cities th:first-child, #cities td:first-child { width: 150px; }
   #cities th { overflow: hidden; }
-  /* le colonne dei modelli sono scatole: barra del titolo in alto e caselle che scendono man mano che si aggiungono città */
   #cities th, #cities td { padding: 0; }
-  #cities th.colBox { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--card); }
-  #cities td.cell { padding: 8px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
-  /* la linea tratteggiata tra una città e l'altra corre per tutta la larghezza della tabella (nome città, colonne e spazi tra l'una e l'altra) */
-  #cities tr:nth-child(n+3) td:first-child { position: relative; }
-  #cities tr:nth-child(n+3) td:first-child::after { content: ""; position: absolute; left: 0; top: 0; width: calc(var(--tw, 100%) - 16px);
-        border-top: 1px dashed var(--line); pointer-events: none; }
-  #cities tr:last-child td.cell { border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; }
   #cities td:first-child { padding-top: 8px; }
   #cities th { vertical-align: top; }
   #cities { margin: 0 auto; }
-  /* vista ridotta: in alto i nomi dei modelli con i loro AA, sotto le città in una griglia che segue la larghezza disponibile */
   #cities.compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; width: 100%; margin: 0; }
   #cities.compact tr, #cities.compact th, #cities.compact td { display: block; }
   #cities.compact tr:first-child { grid-column: 1 / -1; }
   #cities.compact tr + tr { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
   #cities.compact th:first-child, #cities.compact td:first-child { width: auto; padding: 0; }
-  #cities.compact tr:nth-child(n+3) td:first-child::after { display: none; }
   #cities.compact .cityBox { width: auto; }
   #cities.compact tr { min-width: 0; }
   #cities.compact .cityCell input { flex: 1 1 0; width: 0; min-width: 0; }
-  .tplChips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
-  .tplChip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
-             color: var(--text); font-size: 13px; font-weight: 600; }
   .cityCard { position: relative; container-type: inline-size; }
   /* scatola stretta (telefono o pannello diviso): più colonne, riquadri e caselle più compatti */
   @container (max-width: 560px) {
@@ -198,9 +180,6 @@
   .extraLayer { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
   .extraHead { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
   .addLayer { justify-self: start; }
-  .cellRow { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
-  .cellRow select { flex: 1; min-width: 0; padding: 3px 4px; font-size: 12px; }
-  .cellRow .lbl { font-size: 12px; color: var(--muted); }
   details { margin-top: 8px; }
   summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   progress { width: 100%; height: 10px; }
@@ -236,8 +215,6 @@
   .card[hidden] { display: none; }
   @media (min-width: 701px) { .left .scroll { padding-top: 56px; } }
   /* anche su desktop tutto in una colonna sola */
-  .cards.one { width: min(100%, 900px); }
-  .cards.one #templates { grid-template-columns: minmax(0, 1fr); }
   /* ✕ delle città grande come quella dei modelli; la catena resta accanto al link */
   .cityCell button, #cities.compact .cityCell button { min-width: 40px; }
   #sheetOff { flex-wrap: nowrap; }
@@ -420,10 +397,16 @@ function loadState() {
   try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.templates && s.cities) return s; } catch (e) {}
   return null;
 }
+let saveWarned = false;
 function save() {
   state.templates.forEach((t, i) => { t.pos = i; });          // ricorda l'ordine delle colonne
   if (state.source === "sheet" && state.sheetId && state.sheetLocal) state.sheetLocal[state.sheetId] = state.cities.filter(c => c.local);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); saveWarned = false; }
+  catch (e) {
+    if (saveWarned) return;
+    saveWarned = true;                                          // un avviso solo, finché non torna a salvare
+    setTimeout(() => log("⚠ Non riesco a salvare nel browser: alla chiusura le ultime modifiche andranno perse.", "err"));
+  }
 }
 
 let state = loadState() || defaultState();
@@ -1343,6 +1326,8 @@ function closeTemplateDoc(t) {
   });
 }
 function removeTemplate(t) {
+  if ((t.presets.length || state.cities.some(c => c.own[t.id])) &&
+      !confirm(`Rimuovere «${t.name}»? Perdi i suoi preset e le modifiche fatte per le città.`)) return;
   state.templates = state.templates.filter(x => x !== t);
   delete files[t.id]; delete fileHandles[t.id];
   for (const L of layersOf(t)) delete fontRefresh[L.id];
@@ -1630,9 +1615,7 @@ function sizeOpenCity() {
 new ResizeObserver(() => sizeOpenCity()).observe($("#cities"));
 
 function renderCities() {
-  document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
   $("#cities").classList.add("compact");
-  $(".cards").classList.add("one");
   const head = h("tr", { hidden: "hidden" });
   const grp = new Map(), skip = new Set();                          // città ripetute con dati diversi: una scatola sola
   if (isSheet()) for (const g of sheetAnalysis().conflicts) { grp.set(g[0].id, g); g.slice(1).forEach(x => skip.add(x.id)); }
