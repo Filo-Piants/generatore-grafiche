@@ -243,20 +243,29 @@
   #sheetOff { flex-wrap: nowrap; }
   #sheetOff input { flex: 1; min-width: 0; }
   #sheetGo { flex: none; padding: 8px 11px; }
-  /* testi per città: una scheda per città */
-  #cities.list, #cities.list tbody, #cities.list tr, #cities.list td { display: block; width: auto; }
-  #cities.list tr[hidden] { display: none; }
-  #cities.list tr + tr { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 10px; background: var(--bg); }
-  #cities.list tr td:first-child::after { display: none; }
-  #cities.list .cityBox { width: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-  #cities.list .cityBox > * { grid-column: 1 / -1; min-width: 0; }
-  #cities.list .cityBox > input.cityExtra { grid-column: auto; min-width: 0; width: 100%; }
-  #cities.list tr.closed .cityExtra { display: none; }
-  #cities.list .cityCell input { flex: 1; width: 0; min-width: 0; }
-  .textBox { display: grid; gap: 6px; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
-  .textBox > button { justify-self: start; }
-  .textHead { display: flex; gap: 8px; align-items: center; min-width: 0; }
-  .textHead canvas { width: 30px; height: 40px; border-radius: 3px; flex: none; }
+  /* città: griglia; quella aperta occupa tutta la riga con le sue versioni */
+  #cities.compact { grid-auto-flow: row dense; align-items: start; }
+  #cities tr[hidden], #cities.compact tr[hidden] { display: none; }
+  #cities.compact tr.open { border: 2px solid var(--accent); }
+  #cities.compact .cityBox { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  #cities.compact .cityBox > * { grid-column: 1 / -1; min-width: 0; }
+  #cities.compact .cityBox > input.cityExtra { grid-column: auto; min-width: 0; width: 100%; }
+  @container (max-width: 560px) { #cities.compact tr:not(.open) .cityBox > input.cityExtra { grid-column: 1 / -1; } }
+  @container (max-width: 560px) {
+    #cities.compact tr:not(.open) .cityCell { gap: 2px; }
+    #cities.compact tr:not(.open) .cityCell button { min-width: 28px; padding: 4px 6px; }
+    #cities.compact tr:not(.open) .cityCell input { padding: 4px 6px; }
+  }
+  .versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-top: 8px; }
+  .textBox { display: flex; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; background: var(--card); }
+  .thumbs { width: 96px; max-width: 30%; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .thumbs > div { flex: 1; position: relative; min-height: 60px; max-height: 170px; }
+  .thumbs > div:only-child { min-height: 136px; }
+  .thumbs canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; object-position: top; }
+  .textSide { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .textSide textarea { flex: 1; min-height: 70px; }
+  .textSide > button { align-self: flex-start; }
+  .textHead { display: flex; gap: 6px; align-items: center; min-width: 0; }
   .textHead select { width: auto; max-width: 45%; }
 </style>
 </head>
@@ -322,9 +331,6 @@
       </button>
       <button class="eye" id="sheetOffBtn" title="Scollega il foglio (torni alle città manuali, non si perde niente)" hidden>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" x2="8" y1="2" y2="5"/><line x1="2" x2="5" y1="8" y2="8"/><line x1="16" x2="16" y1="19" y2="22"/><line x1="19" x2="22" y1="16" y2="16"/></svg>
-      </button>
-      <button class="eye" id="compact" title="Testi per città">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
       </button>
       </div>
       <div class="sheetBox" id="sheetBox">
@@ -1503,14 +1509,6 @@ function aaBadge(L, t) {
     title: layerTitle(L, t) + (on ? ": il livello è in tutto maiuscolo nel PSD" : ": il testo può essere minuscolo") }, "AA");
 }
 
-/* Vista ridotta delle città: in alto i nomi dei modelli con i loro AA, sotto solo città, ore, piazza e ✕. */
-let compact = true;
-$("#compact").onclick = () => {
-  compact = !compact;
-  $("#compact").title = compact ? "Testi per città" : "Mostra solo i nomi dei modelli e le città";
-  renderCities();
-};
-
 /* ------------------------------------------------------- casella di una città */
 function edited(c) {                                         // a fine modifica di una città aggiunta qui
   if (!isSheet()) return;
@@ -1558,7 +1556,7 @@ function dupRow(g) {
     h("div", { class: "dupOpts" }, g.map(opt)))));
 }
 
-const openCities = new Set();               // città aperte nella vista dei testi
+let openCity = null;                        // id della città aperta (una alla volta)
 /* Modelli che per questa città hanno lo stesso testo (e non sono stati separati): una casella sola. */
 function textGroups(c) {
   const groups = new Map();
@@ -1584,8 +1582,6 @@ function joinTexts(source) {                  // non cancella i testi: gli altri
 }
 function textBox(c, group, refs) {
   const heads = group.map(t => {
-    const pv = previews[t.id], thumb = h("canvas", { width: 30, height: 40 });
-    if (pv && pv.canvas) thumb.getContext("2d").drawImage(pv.canvas, 0, 0, 30, 40);
     const active = session && session.c === c && session.t === t;
     let use = null;
     if (t.presets.length || c.own[t.id]) {
@@ -1597,7 +1593,7 @@ function textBox(c, group, refs) {
         c.own[t.id] ? h("option", { value: "own" }, "Solo questa città") : null);
       use.value = currentUse(c, t);
     }
-    return h("div", { class: "textHead" }, thumb, h("b", { class: "tplTitle" }, t.name), aaBadge(t, t), use,
+    return h("div", { class: "textHead" }, h("b", { class: "tplTitle" }, t.name), aaBadge(t, t), use,
       h("button", { class: "pencil" + (active ? " active" : ""), title: "Modifica il PSD per questa città", "aria-label": "Modifica " + t.name, onclick: () => toggleEdit(c, t) }, "✎"));
   });
   const first = group.find(t => !t.textFrom) || group[0];
@@ -1614,32 +1610,44 @@ function textBox(c, group, refs) {
   const toggle = state.templates.length < 2 ? null
     : group.length > 1 ? h("button", { onclick: () => splitTexts(group) }, "Testi diversi")
     : first.split ? h("button", { onclick: () => joinTexts(first) }, "Testo unico") : null;
-  return h("div", { class: "textBox" }, ...heads, ...areas, toggle);
+  const thumbs = group.map(t => {
+    const pv = previews[t.id], src = pv && pv.canvas, cv = h("canvas", { width: src ? src.width : 3, height: src ? src.height : 4, title: t.name });
+    if (src) cv.getContext("2d").drawImage(src, 0, 0);
+    return h("div", {}, cv);
+  });
+  return h("div", { class: "textBox" }, h("div", { class: "thumbs" }, ...thumbs), h("div", { class: "textSide" }, ...heads, ...areas, toggle));
 }
+
+/* La città aperta prende le colonne che servono: ogni versione vuole almeno 260 px (più 20 di bordi), fino alla riga intera. */
+function sizeOpenCity() {
+  const row = $("#cities tr.open");
+  if (!row) return;
+  const css = getComputedStyle($("#cities")), cols = css.gridTemplateColumns.split(" "), gap = parseFloat(css.columnGap) || 0;
+  const n = row.querySelectorAll(".textBox").length, need = n * 260 + (n - 1) * 8 + 20;
+  const span = Math.min(cols.length, Math.max(1, Math.ceil((need + gap) / (parseFloat(cols[0]) + gap))));
+  row.style.gridColumn = "span " + span;
+}
+new ResizeObserver(() => sizeOpenCity()).observe($("#cities"));
 
 function renderCities() {
   document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
-  $("#cities").classList.toggle("compact", compact);
-  $("#cities").classList.toggle("list", !compact);
+  $("#cities").classList.add("compact");
   $(".cards").classList.add("one");
-  const chips = () => h("th", {}, h("div", { class: "tplChips" }, state.templates.map(t =>
-    h("span", { class: "tplChip" }, t.name || "(senza nome)",
-      layersOf(t).length === 1 ? aaBadge(t, t) : layersOf(t).map(L => aaBadge(L, t))))));
-  const head = compact ? h("tr", {}, chips()) : h("tr", { hidden: "hidden" });
+  const head = h("tr", { hidden: "hidden" });
   const grp = new Map(), skip = new Set();                          // città ripetute con dati diversi: una scatola sola
-  if (isSheet() && compact) for (const g of sheetAnalysis().conflicts) { grp.set(g[0].id, g); g.slice(1).forEach(x => skip.add(x.id)); }
+  if (isSheet()) for (const g of sheetAnalysis().conflicts) { grp.set(g[0].id, g); g.slice(1).forEach(x => skip.add(x.id)); }
   const rows = state.cities.filter(c => !skip.has(c.id)).map(c => {
     if (grp.has(c.id)) return dupRow(grp.get(c.id));
     const refs = {};
     cityRefs[c.id] = refs;
-    if (compact) return h("tr", { "data-cid": c.id }, h("td", {}, cityBox(c)));
-    const box = cityBox(c), open = openCities.has(c.id);
-    box.querySelector(".cityCell").insertBefore(h("button", { class: "fold", "aria-label": (open ? "Chiudi " : "Apri ") + (c.name || "città"),
-      onclick: () => { open ? openCities.delete(c.id) : openCities.add(c.id); renderCities(); } }, open ? "▴" : "▾"), box.querySelector(".cityCell button"));
-    if (!open) box.append(h("div", { class: "muted summary" }, [c.ora, c.piazza].filter(Boolean).join(" · ")));
-    return h("tr", { "data-cid": c.id, class: open ? "open" : "closed" }, h("td", {}, box, ...(open ? textGroups(c, refs).map(g => textBox(c, g, refs)) : [])));
+    const box = cityBox(c), open = openCity === c.id && state.templates.length > 0;
+    if (state.templates.length) box.querySelector(".cityCell").insertBefore(h("button", { class: "fold", "aria-label": (open ? "Chiudi " : "Apri ") + (c.name || "città"),
+      onclick: () => { openCity = open ? null : c.id; renderCities(); } }, open ? "▴" : "▾"), box.querySelector(".cityCell button"));
+    return h("tr", { "data-cid": c.id, class: open ? "open" : "" }, h("td", {}, box,
+      open ? h("div", { class: "versions" }, textGroups(c).map(g => textBox(c, g, refs))) : null));
   });
   $("#cities").replaceChildren(head, ...rows);
+  sizeOpenCity();
   renderSheetBox();
   updateExportMode();
 }
@@ -1708,7 +1716,7 @@ async function removeCityOfRow(row) {
 function addCityAndFocus() {
   const c = newCity(isSheet() ? "l-" + uid() : "c" + uid(), "");
   if (isSheet()) { c.local = true; c.key = c.id; c.incomplete = true; }       // città aggiunta qui: nel foglio non c'è
-  state.cities.push(c); openCities.add(c.id); fillDefaults(); save(); renderCities();
+  state.cities.push(c); openCity = c.id; fillDefaults(); save(); renderCities();
   const rows = $("#cities").querySelectorAll("tr[data-cid]"), inp = rows[rows.length - 1].querySelector("input");
   if (inp) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
 }
