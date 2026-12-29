@@ -12,13 +12,13 @@
 <style>
   :root {
     --bg: #f4f4f6; --card: #ffffff; --text: #1d1d22; --muted: #6b6b76; --line: #dcdce2;
-    --accent: #c4161c; --accent-text: #ffffff; --field: #ffffff; --ok: #1a7f37; --err: #c4161c;
+    --accent: #FFC400; --accent-text: #111111; --field: #ffffff; --ok: #1a7f37; --err: #c4161c;
     --split: 50vw;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #17171a; --card: #222226; --text: #ececf0; --muted: #9a9aa6; --line: #3a3a42;
-      --accent: #e03a40; --accent-text: #ffffff; --field: #2b2b30; --ok: #4cc26b; --err: #ff6b70;
+      --accent: #FFC400; --accent-text: #111111; --field: #2b2b30; --ok: #4cc26b; --err: #ff6b70;
     }
   }
   * { box-sizing: border-box; }
@@ -94,7 +94,7 @@
     .tplRight select { font-size: 12px; padding: 4px 6px; }
   }
   .grip { cursor: grab; user-select: none; padding: 0 4px; color: var(--muted); font-size: 18px; line-height: 1; align-self: center; }
-  .dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(224,58,64,.08); }
+  .dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(255,196,0,.12); }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
   input[type=text], input:not([type]), select, textarea {
     width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line);
@@ -214,6 +214,50 @@
   .chip button { padding: 0 6px; border: 0; background: transparent; color: inherit; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); padding: 18px; width: min(400px, 92vw); }
   dialog::backdrop { background: rgba(0,0,0,.55); }
+  /* Barra «Genera tutto» sempre in vista in fondo */
+  .left { display: flex; flex-direction: column; }
+  body.m-pp .left { display: none; }
+  .left .scroll { flex: 1; min-height: 0; height: auto; }
+  .exportBar { background: var(--card); border-top: 1px solid var(--line); padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  body.m-split .exportBar { margin-right: 14px; }
+  .exportBar .exportRow { margin: 0; }
+  .exportBar .runBtn { flex: 0 1 360px; padding: 12px; white-space: nowrap; }
+  .exportBar .exportRow select { padding: 12px 8px; }
+  .exportBar progress { display: block; margin-bottom: 8px; accent-color: #FFC400; }
+  .exportBar progress[hidden] { display: none; }
+  .exportBar pre#log { max-height: 30vh; height: 120px; }
+  .toast, .undo { bottom: 96px; }
+  /* modello a posto: una riga sola */
+  .tplRow { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 6px 6px 8px; cursor: grab; min-width: 0; }
+  .tplRow canvas, .tplRow .noThumb { width: 30px; height: 40px; object-fit: cover; border-radius: 3px; background: var(--field); flex: none; }
+  .tplRow button, .tplBar .tplFold { min-width: 40px; }
+  .tplBar .tplFold { border: 0; background: transparent; padding: 0 9px; line-height: 22px; }
+  .tpl.problem { border-color: var(--err); }
+  .card[hidden] { display: none; }
+  @media (min-width: 701px) { .left .scroll { padding-top: 56px; } }
+  /* anche su desktop tutto in una colonna sola */
+  .cards.one { width: min(100%, 900px); }
+  .cards.one #templates { grid-template-columns: minmax(0, 1fr); }
+  /* ✕ delle città grande come quella dei modelli; la catena resta accanto al link */
+  .cityCell button, #cities.compact .cityCell button { min-width: 40px; }
+  #sheetOff { flex-wrap: nowrap; }
+  #sheetOff input { flex: 1; min-width: 0; }
+  #sheetGo { flex: none; padding: 8px 11px; }
+  /* testi per città: una scheda per città */
+  #cities.list, #cities.list tbody, #cities.list tr, #cities.list td { display: block; width: auto; }
+  #cities.list tr[hidden] { display: none; }
+  #cities.list tr + tr { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 10px; background: var(--bg); }
+  #cities.list tr td:first-child::after { display: none; }
+  #cities.list .cityBox { width: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  #cities.list .cityBox > * { grid-column: 1 / -1; min-width: 0; }
+  #cities.list .cityBox > input.cityExtra { grid-column: auto; min-width: 0; width: 100%; }
+  #cities.list tr.closed .cityExtra { display: none; }
+  #cities.list .cityCell input { flex: 1; width: 0; min-width: 0; }
+  .textBox { display: grid; gap: 6px; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  .textBox > button { justify-self: start; }
+  .textHead { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .textHead canvas { width: 30px; height: 40px; border-radius: 3px; flex: none; }
+  .textHead select { width: auto; max-width: 45%; }
 </style>
 </head>
 <body class="m-center">
@@ -279,14 +323,14 @@
       <button class="eye" id="sheetOffBtn" title="Scollega il foglio (torni alle città manuali, non si perde niente)" hidden>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" x2="8" y1="2" y2="5"/><line x1="2" x2="5" y1="8" y2="8"/><line x1="16" x2="16" y1="19" y2="22"/><line x1="19" x2="22" y1="16" y2="16"/></svg>
       </button>
-      <button class="eye" id="compact" title="Mostra tutte le colonne">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      <button class="eye" id="compact" title="Testi per città">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
       </button>
       </div>
       <div class="sheetBox" id="sheetBox">
         <div class="row" id="sheetOff">
-          <input type="text" id="sheetUrl" placeholder="Link del foglio Google (condiviso con «Chiunque abbia il link»)" autocomplete="off" spellcheck="false">
-          <button id="sheetGo">Collega il foglio</button>
+          <input type="text" id="sheetUrl" placeholder="Link del foglio Google" title="Il foglio va condiviso con «Chiunque abbia il link»" autocomplete="off" spellcheck="false">
+          <button id="sheetGo" title="Collega il foglio" aria-label="Collega il foglio"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
         </div>
         <div id="sheetOn" hidden>
           <ul id="sheetNotes" class="muted"></ul>
@@ -299,8 +343,9 @@
       </div>
     </div>
 
-    <div class="card">
-      <h2>Esporta</h2>
+</div></div>
+<div class="exportBar">
+      <progress id="prog" value="0" max="1" hidden></progress>
       <div class="exportRow">
         <button class="primary runBtn" id="run" title="Genera tutto (Ctrl+D)">Genera tutto</button>
         <select id="mode" title="Come salvare i file">
@@ -308,10 +353,8 @@
           <option value="files">Solo i file</option>
         </select>
       </div>
-      <progress id="prog" value="0" max="1" style="margin-top:10px"></progress>
       <pre id="log"></pre>
-    </div>
-</div></div></aside>
+</div></aside>
 
 <div class="undo" id="undo" hidden role="status"><span id="undoMsg"></span><button id="undoBtn">Annulla</button></div>
 
@@ -817,6 +860,8 @@ function updatePickFonts() {
      a meno che non ci sia da premere «Riattiva accesso» / «Aggiorna dalla cartella». */
   $("#folderBox").hidden = haveFonts && $("#regrantFonts").hidden;
   $("#pickLocal").hidden = !window.queryLocalFonts || localFonts.length > 0 || !localFontsNeedHelp;   // il pulsante compare solo se serve l'autorizzazione
+  /* font caricati e niente da fare: il riquadro Font sparisce */
+  $("#folderBox").closest(".card").hidden = haveFonts && $("#folderBox").hidden && $("#pickLocal").hidden && !fontCacheNote.startsWith("⚠");
 }
 
 function updateFontStatus(extra) {
@@ -831,6 +876,7 @@ function updateFontStatus(extra) {
 function refreshFontUI() {
   for (const t of state.templates) for (const L of layersOf(t)) autoApply(L, t);
   Object.values(fontRefresh).forEach(fn => fn());
+  renderTemplates();                                     // l'avviso «Font mancante» segue i font disponibili
   updateFontStatus();
 }
 
@@ -1144,7 +1190,7 @@ function setA4(t, on) {
 /* ---------------------------------------------------------------- font */
 function fillFontBox(L, t, box) {
   autoApply(L, t);
-  const select = h("select", { onchange: e => { L.applyFont = e.target.value; L.applyManual = true; save(); } },
+  const select = h("select", { onchange: e => { L.applyFont = e.target.value; L.applyManual = true; openTpls.add(t.id); save(); renderTemplates(); } },
     h("option", { value: "" }, "Non cambiare il font"));
   if (fontIndex.length) select.append(h("optgroup", { label: "Cartella font" }, fontIndex.map(f => h("option", { value: f.id }, f.name))));
   if (localFonts.length) select.append(h("optgroup", { label: "Installati sul computer" }, localFonts.map(f => h("option", { value: f.id }, f.name))));
@@ -1175,13 +1221,14 @@ function fillLayerBox(L, t, box) {
     if (!it) return;
     const oldDefault = defaultTextFor(L, t);
     L.sel = { name: it.name, text: it.text };
+    openTpls.add(t.id);
     const newDefault = defaultTextFor(L, t);
     for (const c of state.cities) {                       // i testi ancora uguali al vecchio originale seguono il nuovo livello
       if (c.texts[L.id] === undefined) { if (newDefault) c.texts[L.id] = personalize(c, newDefault); }
       else if (normText(c.texts[L.id]) === normText(oldDefault) || normText(c.texts[L.id]) === normText(personalize(c, oldDefault))) c.texts[L.id] = personalize(c, newDefault);
     }
     L.applyManual = false; autoApply(L, t);
-    save(); fillLayerBox(L, t, box); renderCities();
+    save(); renderTemplates(); renderCities();
   } }, h("option", { value: "", disabled: "disabled" }, "Scegli il livello di testo…"));
   items.forEach((it, i) => select.append(h("option", { value: String(i) }, layerLabel(it))));
 
@@ -1307,8 +1354,39 @@ function removeExtraLayer(t, x) {
   save(); renderTemplates(); renderCities();
 }
 
+const openTpls = new Set();                 // modelli aperti a mano
+/* Cosa impedisce di ridurre il modello a una riga ("" = è a posto). */
+function templateProblem(t) {
+  const list = layerLists[t.id];
+  if (!list || list.loading) return "";
+  if (list.error) return list.error;
+  for (const L of layersOf(t)) {
+    if (!selectedItem(L, t)) return "Scegli il livello di testo";
+    if (L.applyFont && !fontById(L.applyFont)) return "Font mancante: " + L.applyFont.replace(/^local:/, "");
+    const need = neededFonts(L, t);
+    if (!L.applyFont && !L.applyManual && need.length) return "Font mancante: " + need[0];
+  }
+  return "";
+}
+function templateRow(t, problem) {
+  const pv = previews[t.id];
+  const thumb = pv && pv.canvas ? pv.canvas : h("div", { class: "noThumb" });
+  const row = h("div", { class: "tplRow" }, thumb, h("span", { class: "tplTitle" }, t.name),
+    h("span", { class: "muted" }, (t.a4 ? "pdf · A4" : t.format).toUpperCase()),
+    h("button", { title: "Apri il modello", "aria-label": "Apri " + t.name, onclick: () => { openTpls.add(t.id); renderTemplates(); } }, "▾"),
+    h("button", { class: "tplClose", title: "Rimuovi il modello", "aria-label": "Rimuovi " + t.name, onclick: () => removeTemplate(t) }, "✕"));
+  wireReorder(row, row, t, row);
+  return row;
+}
+
 function renderTemplates() {
   $("#templates").replaceChildren(...state.templates.map(t => {
+    const problem = templateProblem(t);
+    const editingThis = !!(session && session.tpl && session.t === t);
+    if (!problem && !openTpls.has(t.id) && !editingThis) {
+      for (const L of layersOf(t)) delete fontRefresh[L.id];
+      return templateRow(t, problem);
+    }
     const layerBox = h("div"), pvBox = h("div", { class: "pv" }), fontBox = h("div"), presetBox = h("div");
     const fmt = h("select", { style: "width:auto", onchange: e => { t.format = e.target.value; save(); } },
       ["png", "jpg", "pdf"].map(f => h("option", { value: f }, f.toUpperCase())));
@@ -1348,8 +1426,10 @@ function renderTemplates() {
     editBtn.disabled = !files[t.id];
     const bar = h("div", { class: "tplBar", title: "Trascina per cambiare l'ordine dei modelli" },
       h("span", { class: "grip" }, "⠿"), h("span", { class: "tplTitle" }, t.name),
+      problem ? null : h("button", { class: "tplFold", title: "Riduci", "aria-label": "Riduci " + t.name, onclick: () => { openTpls.delete(t.id); renderTemplates(); } }, "▴"),
       h("button", { class: "tplClose", title: "Rimuovi il modello", onclick: e => { e.stopPropagation(); removeTemplate(t); } }, "✕"));
-    const box = h("div", { class: "tpl" }, bar,
+    const box = h("div", { class: "tpl" + (problem ? " problem" : "") }, bar,
+      problem ? h("div", { class: "err", style: "padding:8px 10px 0" }, problem) : null,
       h("div", { class: "tplBody" },
         h("div", { class: "tplGrid" }, pvBox,
           h("div", { class: "tplRight" },
@@ -1427,7 +1507,7 @@ function aaBadge(L, t) {
 let compact = true;
 $("#compact").onclick = () => {
   compact = !compact;
-  $("#compact").title = compact ? "Mostra tutte le colonne" : "Mostra solo i nomi dei modelli e le città";
+  $("#compact").title = compact ? "Testi per città" : "Mostra solo i nomi dei modelli e le città";
   renderCities();
 };
 
@@ -1478,84 +1558,86 @@ function dupRow(g) {
     h("div", { class: "dupOpts" }, g.map(opt)))));
 }
 
+const openCities = new Set();               // città aperte nella vista dei testi
+/* Modelli che per questa città hanno lo stesso testo (e non sono stati separati): una casella sola. */
+function textGroups(c) {
+  const groups = new Map();
+  for (const t of state.templates) {
+    const texts = layersOf(t).map(L => textFor(c, L, t));
+    const key = t.split && !t.textFrom ? t.id : JSON.stringify(texts);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.values()];
+}
+function splitTexts(group) {
+  for (const t of group) {
+    if (t.textFrom) for (const city of state.cities) layersOf(t).forEach(L => { city.texts[L.id] = textFor(city, L, t); });
+  }
+  for (const t of group) { t.textFrom = ""; t.split = true; }
+  save(); renderCities();
+}
+function joinTexts(source) {                  // non cancella i testi: gli altri modelli usano quello di «source»
+  source.textFrom = ""; source.split = false;
+  for (const o of state.templates) if (o !== source && layersOf(o).length === layersOf(source).length) { o.textFrom = source.id; o.split = false; }
+  save(); renderCities();
+}
+function textBox(c, group, refs) {
+  const heads = group.map(t => {
+    const pv = previews[t.id], thumb = h("canvas", { width: 30, height: 40 });
+    if (pv && pv.canvas) thumb.getContext("2d").drawImage(pv.canvas, 0, 0, 30, 40);
+    const active = session && session.c === c && session.t === t;
+    let use = null;
+    if (t.presets.length || c.own[t.id]) {
+      use = h("select", { title: "Versione del PSD da usare", onchange: e => {
+        c.use[t.id] = e.target.value;
+        const moved = propagateUse(c, t, e.target.value);
+        save(); if (moved) renderCities();
+      } }, h("option", { value: "orig" }, "PSD originale"), t.presets.map(p => h("option", { value: p.id }, "Preset: " + p.name)),
+        c.own[t.id] ? h("option", { value: "own" }, "Solo questa città") : null);
+      use.value = currentUse(c, t);
+    }
+    return h("div", { class: "textHead" }, thumb, h("b", { class: "tplTitle" }, t.name), aaBadge(t, t), use,
+      h("button", { class: "pencil" + (active ? " active" : ""), title: "Modifica il PSD per questa città", "aria-label": "Modifica " + t.name, onclick: () => toggleEdit(c, t) }, "✎"));
+  });
+  const first = group.find(t => !t.textFrom) || group[0];
+  const areas = layersOf(first).map((L, i) => {
+    const ta = h("textarea", { rows: 3, "aria-label": "Testo " + group.map(t => t.name).join(", "), value: textFor(c, L, first),
+      oninput: e => {
+        for (const t of group) if (!t.textFrom) c.texts[layersOf(t)[i].id] = e.target.value;
+        if (first.textFrom) c.texts[sourceLayer(first, L).id] = e.target.value;
+        save();
+      } });
+    for (const t of group) refs[layersOf(t)[i].id] = ta;
+    return ta;
+  });
+  const toggle = state.templates.length < 2 ? null
+    : group.length > 1 ? h("button", { onclick: () => splitTexts(group) }, "Testi diversi")
+    : first.split ? h("button", { onclick: () => joinTexts(first) }, "Testo unico") : null;
+  return h("div", { class: "textBox" }, ...heads, ...areas, toggle);
+}
+
 function renderCities() {
   document.documentElement.style.setProperty("--n", String(Math.max(1, state.templates.length)));   // la larghezza dei riquadri segue i modelli
-  const colW = t => Math.max(250, layersOf(t).length * 170);       // più livelli = colonna più larga, caselle affiancate
-  const tableW = 150 + state.templates.reduce((a, t) => a + colW(t), 0) + 8 * (state.templates.length + 2);
   $("#cities").classList.toggle("compact", compact);
-  $("#cities").style.width = compact ? "" : tableW + "px";
-  document.documentElement.style.setProperty("--tw", tableW + "px");
-  /* Ogni colonna è come la scatola del modello: barra del titolo con i pallini per spostarla e, sotto, le caselle delle città. */
-  const headCell = t => {
-    const dependents = state.templates.some(o => o.textFrom === t.id);
-    const aa = layersOf(t).length === 1 ? aaBadge(t, t) : null;     // con più livelli gli AA stanno sopra le singole caselle
-    const bar = h("div", { class: "tplBar", title: "Trascina per cambiare l'ordine dei modelli" },
-      h("span", { class: "grip" }, "⠿"), h("span", { class: "tplTitle" }, t.name || "(senza nome)"), aa);
-    const kids = [bar];
-    const options = state.templates.filter(o => o !== t && !o.textFrom);
-    if (state.templates.length > 1) {                         // la riga «testo di:» c'è sempre (anche nascosta): il nome non si sposta
-      const usable = !dependents && options.length > 0;
-      const sel = h("select", { onchange: e => { t.textFrom = e.target.value; save(); renderCities(); } },
-        h("option", { value: "" }, "—"), options.map(o => h("option", { value: o.id }, o.name || "(senza nome)")));
-      sel.value = t.textFrom || "";
-      const row = h("div", { class: "colFrom" }, "testo di:", sel);
-      if (!usable) row.style.visibility = "hidden";
-      kids.push(row);
-    }
-    const th = h("th", { class: "colBox" }, ...kids);
-    th.style.width = colW(t) + "px";
-    wireReorder(bar, th, t, th);
-    return th;
-  };
+  $("#cities").classList.toggle("list", !compact);
+  $(".cards").classList.add("one");
   const chips = () => h("th", {}, h("div", { class: "tplChips" }, state.templates.map(t =>
     h("span", { class: "tplChip" }, t.name || "(senza nome)",
       layersOf(t).length === 1 ? aaBadge(t, t) : layersOf(t).map(L => aaBadge(L, t))))));
-  const head = compact ? h("tr", {}, chips()) : h("tr", {}, h("th", {}, "Città"), ...state.templates.map(headCell));
+  const head = compact ? h("tr", {}, chips()) : h("tr", { hidden: "hidden" });
   const grp = new Map(), skip = new Set();                          // città ripetute con dati diversi: una scatola sola
   if (isSheet() && compact) for (const g of sheetAnalysis().conflicts) { grp.set(g[0].id, g); g.slice(1).forEach(x => skip.add(x.id)); }
   const rows = state.cities.filter(c => !skip.has(c.id)).map(c => {
     if (grp.has(c.id)) return dupRow(grp.get(c.id));
     const refs = {};
     cityRefs[c.id] = refs;
-    const cells = (compact ? [] : state.templates).map(t => {
-      const layers = layersOf(t);
-      const tas = layers.map((L, i) => {
-        const sl = t.textFrom ? sourceLayer(t, L) : null;
-        const ta = h("textarea", { rows: 3, value: t.textFrom ? (sl ? (c.texts[sl.id] || "") : "") : (c.texts[L.id] === undefined ? "" : c.texts[L.id]),
-          oninput: e => {
-            c.texts[L.id] = e.target.value; save();
-            for (const o of state.templates) if (o.textFrom === t.id) {
-              const ol = layersOf(o)[i];
-              if (ol && refs[ol.id]) refs[ol.id].value = e.target.value;
-            }
-          } });
-        ta.disabled = !!t.textFrom;
-        refs[L.id] = ta;
-        return h("div", { class: "layerCol" }, layers.length > 1 ? h("div", { style: "margin:2px 0 4px" }, aaBadge(L, t)) : null, ta);
-      });
-
-      const active = session && session.c === c && session.t === t;
-      const pencil = h("button", { class: "pencil" + (active ? " active" : ""),
-        title: active ? "Salva la modifica" : "Modifica il PSD per questa città",
-        onclick: () => toggleEdit(c, t) }, "✎");
-      const kids = [];
-      if (t.presets.length || c.own[t.id]) {                 // il menu dei layout compare solo dopo aver creato un preset
-        const use = h("select", { title: "Versione del PSD da usare", onchange: e => {
-          c.use[t.id] = e.target.value;
-          const moved = propagateUse(c, t, e.target.value);   // stessi preset nelle colonne con lo stesso testo
-          save();
-          if (moved) renderCities();
-        } },
-          h("option", { value: "orig" }, "PSD originale"),
-          t.presets.map(p => h("option", { value: p.id }, "Preset: " + p.name)),
-          c.own[t.id] ? h("option", { value: "own" }, "Solo questa città") : null);
-        use.value = currentUse(c, t);
-        kids.push(h("span", { class: "lbl" }, "layout:"), use);
-      }
-      kids.push(pencil);
-      return h("td", { class: "cell" }, h("div", { class: "layersRow" }, ...tas), h("div", { class: "cellRow" }, ...kids));
-    });
-    return h("tr", { "data-cid": c.id }, h("td", {}, cityBox(c)), ...cells);
+    if (compact) return h("tr", { "data-cid": c.id }, h("td", {}, cityBox(c)));
+    const box = cityBox(c), open = openCities.has(c.id);
+    box.querySelector(".cityCell").insertBefore(h("button", { class: "fold", "aria-label": (open ? "Chiudi " : "Apri ") + (c.name || "città"),
+      onclick: () => { open ? openCities.delete(c.id) : openCities.add(c.id); renderCities(); } }, open ? "▴" : "▾"), box.querySelector(".cityCell button"));
+    if (!open) box.append(h("div", { class: "muted summary" }, [c.ora, c.piazza].filter(Boolean).join(" · ")));
+    return h("tr", { "data-cid": c.id, class: open ? "open" : "closed" }, h("td", {}, box, ...(open ? textGroups(c, refs).map(g => textBox(c, g, refs)) : [])));
   });
   $("#cities").replaceChildren(head, ...rows);
   renderSheetBox();
@@ -1626,7 +1708,7 @@ async function removeCityOfRow(row) {
 function addCityAndFocus() {
   const c = newCity(isSheet() ? "l-" + uid() : "c" + uid(), "");
   if (isSheet()) { c.local = true; c.key = c.id; c.incomplete = true; }       // città aggiunta qui: nel foglio non c'è
-  state.cities.push(c); fillDefaults(); save(); renderCities();
+  state.cities.push(c); openCities.add(c.id); fillDefaults(); save(); renderCities();
   const rows = $("#cities").querySelectorAll("tr[data-cid]"), inp = rows[rows.length - 1].querySelector("input");
   if (inp) { inp.focus(); inp.scrollIntoView({ block: "center" }); }
 }
@@ -2793,7 +2875,7 @@ $("#run").onclick = async () => {
 
   running = true; $("#run").disabled = true;
   logEl.replaceChildren(); logEl.classList.remove("issues");
-  $("#prog").max = jobs.length; $("#prog").value = 0;
+  $("#prog").max = jobs.length; $("#prog").value = 0; $("#prog").hidden = false;
   let done = 0, failed = 0;
   const failedIds = new Set();
   if (sheet) {
@@ -2885,7 +2967,7 @@ $("#run").onclick = async () => {
   } catch (e) {
     if (!e.alerted) log("Errore: " + e.message, "err");
   } finally {
-    running = false; $("#run").disabled = false;
+    running = false; $("#run").disabled = false; $("#prog").hidden = true;
   }
 };
 

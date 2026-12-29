@@ -15,8 +15,10 @@ Serve una connessione a internet, perché Photopea viene caricato da photopea.co
 
 1. **Font**: scegli i font di sistema o una cartella di font.
 2. **Modelli**: aggiungi uno o più file PSD e scegli per ciascuno il livello di testo da modificare.
-3. **Città**: scrivi città, ore e piazza, oppure collega un foglio Google (vedi sotto). Il pulsante con l'occhio nella scatola Città passa dalla griglia delle città alle colonne con i testi di ogni modello.
-4. **Esporta**: scegli «Uno ZIP per città» oppure «Solo i file» e premi «Genera tutto»: i file vengono scaricati dal browser, con il nome in minuscolo.
+I modelli a posto si riducono a una riga (▾ per aprirli); resta aperto quello con un problema, ad esempio un font mancante.
+
+3. **Città**: scrivi città, ore e piazza, oppure collega un foglio Google (vedi sotto). Il pulsante a griglia nella scatola Città passa dalla griglia delle città a una scheda per città con i testi di ogni modello; i modelli con lo stesso testo hanno una casella sola («Testi diversi» li separa).
+4. **Esporta** (barra in basso): scegli «Uno ZIP per città» oppure «Solo i file» e premi «Genera tutto»: i file vengono scaricati dal browser, con il nome in minuscolo.
 
 Scorciatoie: `Ctrl+N` nuova città, `Ctrl+Maiusc+N` nuovo modello, `Ctrl+D` genera
 (in alternativa con `Alt` al posto di `Ctrl`), `Alt+W` elimina la città in cui stai scrivendo.
